@@ -1,4 +1,4 @@
-using WritingPad.Core.Connectivity;
+﻿using WritingPad.Core.Connectivity;
 
 namespace WritingPad.Core.Tests.Connectivity;
 
@@ -13,6 +13,7 @@ public sealed class ConnectionStatusTests
         Assert.False(ConnectionStatus.ForState(ConnectionState.Authorizing).IsConnected);
         Assert.True(ConnectionStatus.ForState(ConnectionState.Connected).IsConnected);
         Assert.True(ConnectionStatus.ForState(ConnectionState.Live).IsConnected);
+        Assert.True(ConnectionStatus.ForState(ConnectionState.Syncing).IsConnected);
         Assert.False(ConnectionStatus.ForState(ConnectionState.Reconnecting).IsConnected);
         Assert.False(ConnectionStatus.ForState(ConnectionState.Failed).IsConnected);
     }
@@ -32,6 +33,9 @@ public sealed class ConnectionStatusTests
     [InlineData(ConnectionFailureReason.PadDisconnected)]
     [InlineData(ConnectionFailureReason.DownloadTimeout)]
     [InlineData(ConnectionFailureReason.CrcMismatch)]
+    [InlineData(ConnectionFailureReason.SyncFailed)]
+    [InlineData(ConnectionFailureReason.LocalSaveFailed)]
+    [InlineData(ConnectionFailureReason.FileParseFailed)]
     [InlineData(ConnectionFailureReason.UnsavedData)]
     public void Failed_ProvidesUserMessageAndAction(ConnectionFailureReason reason)
     {
@@ -82,3 +86,4 @@ public sealed class ConnectionStatusTests
         Assert.Equal(ConnectionState.NotConnected, changes[4].State);
     }
 }
+

@@ -1,4 +1,4 @@
-namespace WritingPad.Core.Connectivity;
+﻿namespace WritingPad.Core.Connectivity;
 
 public enum ConnectionState
 {
@@ -8,6 +8,7 @@ public enum ConnectionState
     Authorizing,
     Connected,
     Live,
+    Syncing,
     Reconnecting,
     Failed
 }
@@ -29,6 +30,9 @@ public enum ConnectionFailureReason
     PadDisconnected,
     DownloadTimeout,
     CrcMismatch,
+    SyncFailed,
+    LocalSaveFailed,
+    FileParseFailed,
     UnsavedData
 }
 
@@ -41,7 +45,7 @@ public sealed record ConnectionStatus(
     string SuggestedAction,
     bool HasUnsavedData)
 {
-    public bool IsConnected => State is ConnectionState.Connected or ConnectionState.Live;
+    public bool IsConnected => State is ConnectionState.Connected or ConnectionState.Live or ConnectionState.Syncing;
 
     public static ConnectionStatus NotConnected { get; } = new(
         ConnectionState.NotConnected,
@@ -85,6 +89,13 @@ public sealed record ConnectionStatus(
         "Keep the Slate awake. Save as a page when finished.",
         false);
 
+    public static ConnectionStatus Syncing { get; } = new(
+        ConnectionState.Syncing,
+        ConnectionFailureReason.None,
+        "Syncing pages from the Slate...",
+        "Keep the Slate awake and nearby.",
+        false);
+
     public static ConnectionStatus Reconnecting { get; } = new(
         ConnectionState.Reconnecting,
         ConnectionFailureReason.None,
@@ -102,6 +113,7 @@ public sealed record ConnectionStatus(
             ConnectionState.Authorizing => Authorizing,
             ConnectionState.Connected => Connected,
             ConnectionState.Live => Live,
+            ConnectionState.Syncing => Syncing,
             ConnectionState.Reconnecting => Reconnecting,
             _ => NotConnected
         };
@@ -166,6 +178,15 @@ public sealed record ConnectionStatus(
             ConnectionFailureReason.CrcMismatch => new(
                 "Downloaded file failed CRC verification.",
                 "Retry the download; the file remains on the Slate."),
+            ConnectionFailureReason.SyncFailed => new(
+                "Page sync did not finish.",
+                "Keep the Slate awake and retry."),
+            ConnectionFailureReason.LocalSaveFailed => new(
+                "Could not save the imported file locally.",
+                "Check disk space and permissions; the file remains on the Slate."),
+            ConnectionFailureReason.FileParseFailed => new(
+                "The imported file was saved but could not be parsed.",
+                "Keep the raw file; report the issue before deleting it from the Slate."),
             ConnectionFailureReason.UnsavedData => new(
                 "Live points are not saved.",
                 "Save as a page before leaving live mode."),
@@ -173,3 +194,4 @@ public sealed record ConnectionStatus(
         };
     }
 }
+

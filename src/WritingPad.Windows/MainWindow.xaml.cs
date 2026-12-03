@@ -49,7 +49,7 @@ public sealed partial class MainWindow : Window
         {
             ConnectionState.Connected or ConnectionState.Live => Color.FromArgb(255, 22, 120, 62),
             ConnectionState.Scanning or ConnectionState.Connecting or ConnectionState.Authorizing
-                or ConnectionState.Reconnecting => Color.FromArgb(255, 176, 106, 0),
+                or ConnectionState.Syncing or ConnectionState.Reconnecting => Color.FromArgb(255, 176, 106, 0),
             ConnectionState.Failed => Color.FromArgb(255, 176, 32, 32),
             _ => Color.FromArgb(255, 96, 96, 96)
         };
@@ -58,6 +58,7 @@ public sealed partial class MainWindow : Window
         {
             ConnectionState.Connected => "Slate: connected",
             ConnectionState.Live => "Slate: live mode active",
+            ConnectionState.Syncing => "Slate: syncing pages",
             ConnectionState.Scanning => "Slate: looking for pad",
             ConnectionState.Connecting => "Slate: connecting",
             ConnectionState.Authorizing => "Slate: authorizing",
@@ -71,5 +72,6 @@ public sealed partial class MainWindow : Window
             : status.SuggestedAction;
     }
 }
+
 
 

@@ -1,4 +1,4 @@
-# Writing Pad for Windows
+﻿# Writing Pad for Windows
 
 A Windows desktop rebuild of the Wacom Inkspace / Bamboo Spark experience, focused on
 talking directly to Wacom writing pads over BLE and keeping notes local.
@@ -16,7 +16,7 @@ than a production release.
 - Windows 10 1809+ / Windows 11
 - .NET 10
 - WinUI 3 + Win2D
-- 105 passing Core unit tests
+- 108 passing Core unit tests
 - Tested with a Bamboo Slate A4 (`COLUMBIA_CONSUMER` / `UG-CLR.sa`)
 - Enhancement work is tracked in [GitHub Issues](https://github.com/beckkwok/writing-pad-win/issues)
 
@@ -42,6 +42,7 @@ than a production release.
   - duplicate/delete
   - multi-page merge
   - batch PNG export
+- **Sync button**: connect to the Slate and import all recorded pages
 - Page editing v1:
   - rectangle/click stroke selection
   - delete selected strokes
@@ -61,8 +62,6 @@ than a production release.
 
 These are tracked as enhancements or follow-up work:
 
-- Recorded-file import inside the Windows UI; import currently uses the
-  `WritingPad.BleSpike` CLI.
 - Automatic reconnect with backoff.
 - Tag manager, sorting, and drag-and-drop page ordering.
 - Notebook grouping.
@@ -123,17 +122,19 @@ Useful flags:
 --export-previews   Export merged/separate previews on startup
 ```
 
-## Import recorded pages
+## Sync recorded pages
 
-Recorded import is currently a CLI flow:
+In the app, open the library and use **Sync**. Enter the Slate address if needed,
+wake the pad, and keep it nearby. The app scans, connects, authorizes, downloads
+all recorded files oldest-first, verifies CRC, saves raw files locally, creates
+library pages, and deletes each pad file only after local success. The newest
+file is kept on the pad.
+
+The BleSpike CLI remains available for diagnostics:
 
 ```powershell
 dotnet run --project src/WritingPad.BleSpike/WritingPad.BleSpike.csproj -- connect FC0194D94160 random delete
 ```
-
-Wake the Slate and keep it nearby. The tool scans, connects, authorizes, downloads
-the oldest pad file, verifies CRC, and writes the raw file plus a summary. The
-Windows app then shows the imported segment in the review/library flow.
 
 Use `scan` to inspect advertisements and `decode` to inspect a local raw file.
 
@@ -171,14 +172,14 @@ Real notes and raw captures are not committed to this repository.
 
 ## Documentation
 
-- [`AGENTS.md`](AGENTS.md) — protocol/rebuild reference and working notes
-- [`docs/design/0001-writing-pad-windows-design.md`](docs/design/0001-writing-pad-windows-design.md) — design
-- [`docs/dev-setup.md`](docs/dev-setup.md) — development setup
-- [`docs/poc/`](docs/poc/) — POC notes
-- [`docs/adr/`](docs/adr/) — architecture decisions
-- [`docs/enhancements.md`](docs/enhancements.md) — enhancement backlog
-- [`docs/test-backlog.md`](docs/test-backlog.md) — missing test coverage
-- [`docs/sim/`](docs/sim/) — self-improvement memory
+- [`AGENTS.md`](AGENTS.md) â€” protocol/rebuild reference and working notes
+- [`docs/design/0001-writing-pad-windows-design.md`](docs/design/0001-writing-pad-windows-design.md) â€” design
+- [`docs/dev-setup.md`](docs/dev-setup.md) â€” development setup
+- [`docs/poc/`](docs/poc/) â€” POC notes
+- [`docs/adr/`](docs/adr/) â€” architecture decisions
+- [`docs/enhancements.md`](docs/enhancements.md) â€” enhancement backlog
+- [`docs/test-backlog.md`](docs/test-backlog.md) â€” missing test coverage
+- [`docs/sim/`](docs/sim/) â€” self-improvement memory
 
 ## Legal and privacy
 
@@ -193,3 +194,4 @@ Real notes and raw captures are not committed to this repository.
 ## License
 
 MIT. See [`LICENSE`](LICENSE).
+

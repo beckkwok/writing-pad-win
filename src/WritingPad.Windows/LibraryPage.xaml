@@ -56,6 +56,20 @@
                 Click="Reload_Click"
                 Content="Reload" />
             <TextBox
+                x:Name="SlateAddressBox"
+                Width="130"
+                Text="FC0194D94160"
+                PlaceholderText="Slate address" />
+            <Button
+                x:Name="SyncButton"
+                Click="Sync_Click"
+                Content="Sync" />
+            <ProgressRing
+                x:Name="SyncProgress"
+                Width="20"
+                Height="20"
+                IsActive="False" />
+            <TextBox
                 x:Name="SearchBox"
                 Width="220"
                 PlaceholderText="Search title or tag"
@@ -109,6 +123,7 @@
         </Grid>
     </Grid>
 </Page>
+
 
 
 

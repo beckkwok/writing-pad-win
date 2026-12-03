@@ -1,8 +1,10 @@
 ﻿using System.Collections.ObjectModel;
+using System.Globalization;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Microsoft.UI.Xaml.Navigation;
+using WritingPad.Core.Connectivity;
 using WritingPad.Core.Pages;
 
 namespace WritingPad_Windows;
@@ -229,6 +231,72 @@ public sealed partial class LibraryPage : Page
         PagesGrid.SelectAll();
         UpdateSelectionButtons();
     }
+
+    private async void Sync_Click(object sender, RoutedEventArgs e)
+    {
+        if (!ulong.TryParse(
+                SlateAddressBox.Text.Replace(":", string.Empty),
+                NumberStyles.HexNumber,
+                CultureInfo.InvariantCulture,
+                out var address))
+        {
+            InfoText.Text = "Invalid Slate Bluetooth address.";
+            ConnectionStatusService.Current.Set(
+                ConnectionStatus.Failed(ConnectionFailureReason.ConnectFailed) with
+                {
+                    Message = "Invalid Slate Bluetooth address."
+                });
+            return;
+        }
+
+        SyncButton.IsEnabled = false;
+        SyncProgress.IsActive = true;
+        var service = new SlateSyncService();
+        service.StatusChanged += message =>
+            DispatcherQueue.TryEnqueue(() => InfoText.Text = message);
+        service.StateChanged += status =>
+            DispatcherQueue.TryEnqueue(() => ConnectionStatusService.Current.Set(status));
+
+        try
+        {
+            var result = await service.SyncAllAsync(address);
+            await LoadAsync();
+            InfoText.Text =
+                $"Sync complete | {result.Imported} imported, " +
+                $"{result.Skipped} already present, {result.Failed} failed";
+            ConnectionStatusService.Current.Reset();
+        }
+        catch (SlateSyncException exception)
+        {
+            await LoadAsync();
+            InfoText.Text = exception.Message;
+            ConnectionStatusService.Current.Set(
+                ConnectionStatus.Failed(exception.Reason) with
+                {
+                    Message = exception.Message
+                });
+        }
+        catch (OperationCanceledException)
+        {
+            InfoText.Text = "Sync cancelled.";
+            ConnectionStatusService.Current.Reset();
+        }
+        catch (Exception exception)
+        {
+            await LoadAsync();
+            InfoText.Text = exception.Message;
+            ConnectionStatusService.Current.Set(
+                ConnectionStatus.Failed(ConnectionFailureReason.SyncFailed) with
+                {
+                    Message = exception.Message
+                });
+        }
+        finally
+        {
+            SyncButton.IsEnabled = true;
+            SyncProgress.IsActive = false;
+        }
+    }
 }
 
 public sealed class PageCardItem
@@ -239,6 +307,8 @@ public sealed class PageCardItem
     public string Title { get; set; } = string.Empty;
     public string Detail { get; set; } = string.Empty;
 }
+
+
 
 
 

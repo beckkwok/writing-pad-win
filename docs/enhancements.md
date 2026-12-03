@@ -9,7 +9,6 @@ They are tracked separately as optional enhancements.
 
 - Automatic reconnect with backoff after an unexpected disconnect.
 - Connection history and diagnostics.
-- Integrate recorded-file import into the Windows UI with connection status.
 - Background connection monitoring.
 - Optional low-battery warning before long transfers.
 - Save/export unsaved live points automatically after reconnect.
@@ -98,6 +97,7 @@ Requirements:
 
 - Test coverage gaps are tracked in `docs/test-backlog.md`.
 - Missing unit tests are to be addressed after the feature POC sequence is complete.
+
 
 
 
