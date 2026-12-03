@@ -18,6 +18,7 @@ than a production release.
 - WinUI 3 + Win2D
 - 105 passing Core unit tests
 - Tested with a Bamboo Slate A4 (`COLUMBIA_CONSUMER` / `UG-CLR.sa`)
+- Enhancement work is tracked in [GitHub Issues](https://github.com/beckkwok/writing-pad-win/issues)
 
 ## Features
 
@@ -108,14 +109,11 @@ wrong platform can fail because the WinUI project is configured for x86/x64/ARM6
 
 ## Run
 
+Build the WinUI project, then launch the executable:
+
 ```powershell
-dotnet run --project src/WritingPad.Windows/WritingPad.Windows.csproj -p:Platform=x64
-```
-
-Or run the built executable:
-
-```text
-src\WritingPad.Windows\bin\x64\Debug\net10.0-windows10.0.26100.0\win-x64\WritingPad.Windows.exe
+dotnet build src/WritingPad.Windows/WritingPad.Windows.csproj -p:Platform=x64
+.\src\WritingPad.Windows\bin\x64\Debug\net10.0-windows10.0.26100.0\win-x64\WritingPad.Windows.exe
 ```
 
 Useful flags:
