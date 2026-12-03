@@ -1,0 +1,344 @@
+﻿using System.Collections.Concurrent;
+using System.Globalization;
+using System.Numerics;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using Microsoft.Graphics.Canvas;
+using Microsoft.Graphics.Canvas.UI.Xaml;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Windows.UI;
+using WritingPad.Core.Connectivity;
+using WritingPad.Core.Live;
+using WritingPad.Core.Pages;
+using WritingPad.Core.Recorded;
+
+namespace WritingPad_Windows;
+
+public sealed partial class LiveModePage : Page
+{
+    private const int RawMaxX = 29700;
+    private const int RawMaxY = 21600;
+    private const double NoteWidth = RawMaxY;
+    private const double NoteHeight = RawMaxX;
+
+    private static readonly Color InkColor = Color.FromArgb(255, 24, 72, 140);
+    private static readonly Color BorderColor = Color.FromArgb(255, 210, 210, 210);
+
+    private readonly ConcurrentQueue<RecordedPoint> _incoming = new();
+    private readonly List<RecordedPoint> _points = [];
+    private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(33) };
+    private readonly string _lastSessionPath = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "WritingPad",
+        "live",
+        "last-session.json");
+    private LiveModeSession? _session;
+
+    public LiveModePage()
+    {
+        InitializeComponent();
+        _timer.Tick += OnTimerTick;
+        Loaded += OnLoaded;
+        Unloaded += async (_, _) => await StopSessionAsync();
+    }
+
+    private async void OnLoaded(object sender, RoutedEventArgs e)
+    {
+        if (!File.Exists(_lastSessionPath))
+        {
+            return;
+        }
+
+        try
+        {
+            var json = await File.ReadAllTextAsync(_lastSessionPath);
+            var points = JsonSerializer.Deserialize<List<RecordedPoint>>(json);
+            if (points is { Count: > 0 })
+            {
+                _points.Clear();
+                _points.AddRange(points);
+                StatusText.Text = $"Loaded last live session | {_points.Count} points";
+                Canvas.Invalidate();
+            }
+        }
+        catch
+        {
+        }
+    }
+
+    private async void Start_Click(object sender, RoutedEventArgs e)
+    {
+        if (_session is not null)
+        {
+            return;
+        }
+
+        if (!ulong.TryParse(
+                AddressBox.Text.Replace(":", string.Empty),
+                NumberStyles.HexNumber,
+                CultureInfo.InvariantCulture,
+                out var address))
+        {
+            StatusText.Text = "Invalid Bluetooth address.";
+            ConnectionStatusService.Current.Set(
+                ConnectionStatus.Failed(ConnectionFailureReason.ConnectFailed) with
+                {
+                    Message = "Invalid Slate Bluetooth address."
+                });
+            return;
+        }
+
+        _points.Clear();
+        while (_incoming.TryDequeue(out _))
+        {
+        }
+
+        _session = new LiveModeSession();
+        _session.PointReceived += point => _incoming.Enqueue(point);
+        _session.StatusChanged += message =>
+            DispatcherQueue.TryEnqueue(() => StatusText.Text = message);
+        _session.StateChanged += status =>
+            DispatcherQueue.TryEnqueue(() => ConnectionStatusService.Current.Set(status));
+        _session.Disconnected += () =>
+            DispatcherQueue.TryEnqueue(() => _ = HandleDisconnectedAsync());
+
+        StartButton.IsEnabled = false;
+        StopButton.IsEnabled = true;
+        StatusText.Text = "Starting live mode...";
+
+        try
+        {
+            await _session.StartAsync(address);
+            _timer.Start();
+            Canvas.Invalidate();
+        }
+        catch (Exception exception)
+        {
+            var message = exception.Message;
+            await StopSessionAsync();
+            StatusText.Text = message;
+            ConnectionStatusService.Current.Set(
+                ConnectionStatus.Failed(ConnectionFailureReason.ConnectFailed) with
+                {
+                    Message = message
+                });
+            try
+            {
+                var logDirectory = Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    "WritingPad",
+                    "logs");
+                Directory.CreateDirectory(logDirectory);
+                await File.AppendAllTextAsync(
+                    Path.Combine(logDirectory, "live.log"),
+                    $"{DateTimeOffset.Now:O} {exception}{Environment.NewLine}");
+            }
+            catch
+            {
+            }
+        }
+    }
+
+    private async void Stop_Click(object sender, RoutedEventArgs e)
+    {
+        await StopSessionAsync();
+        StatusText.Text = _points.Count == 0 ? "Stopped." : $"Stopped | {_points.Count} points";
+    }
+
+    private async void Back_Click(object sender, RoutedEventArgs e)
+    {
+        await StopSessionAsync();
+        if (Frame.CanGoBack)
+        {
+            Frame.GoBack();
+        }
+    }
+
+    private void OnTimerTick(object? sender, object e)
+    {
+        var changed = false;
+        while (_incoming.TryDequeue(out var point))
+        {
+            _points.Add(point);
+            changed = true;
+        }
+
+        if (changed)
+        {
+            StatusText.Text = $"Live mode | {_points.Count} points";
+            Canvas.Invalidate();
+        }
+    }
+
+    private async Task HandleDisconnectedAsync()
+    {
+        _timer.Stop();
+        var session = _session;
+        _session = null;
+        if (session is not null)
+        {
+            await session.DisposeAsync();
+        }
+
+        await SaveLastSessionAsync();
+        StartButton.IsEnabled = true;
+        StopButton.IsEnabled = false;
+        StatusText.Text = "Slate disconnected. Live points retained; save as page.";
+    }
+
+    private async Task StopSessionAsync()
+    {
+        _timer.Stop();
+        var session = _session;
+        _session = null;
+        if (session is not null)
+        {
+            await session.StopAsync();
+            await session.DisposeAsync();
+        }
+
+        StartButton.IsEnabled = true;
+        StopButton.IsEnabled = false;
+        await SaveLastSessionAsync();
+    }
+
+    private async Task SaveLastSessionAsync()
+    {
+        if (_points.Count == 0)
+        {
+            return;
+        }
+
+        var directory = Path.GetDirectoryName(_lastSessionPath);
+        if (!string.IsNullOrWhiteSpace(directory))
+        {
+            Directory.CreateDirectory(directory);
+        }
+
+        await File.WriteAllTextAsync(
+            _lastSessionPath,
+            JsonSerializer.Serialize(_points));
+    }
+
+    private void Canvas_Draw(CanvasControl sender, CanvasDrawEventArgs args)
+    {
+        DrawLive(args.DrawingSession, (float)sender.ActualWidth, (float)sender.ActualHeight);
+    }
+
+    private async void SaveAsPage_Click(object sender, RoutedEventArgs e)
+    {
+        if (_points.Count == 0)
+        {
+            StatusText.Text = "Nothing to save.";
+            return;
+        }
+
+        var id = Convert.ToHexString(
+            SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(_points))))
+            .ToLowerInvariant();
+        var segmentsDirectory = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "WritingPad",
+            "live-segments");
+        Directory.CreateDirectory(segmentsDirectory);
+        var segmentPath = Path.Combine(segmentsDirectory, $"{id}.json");
+        var segment = new LiveSegmentFile(id, DateTimeOffset.UtcNow, _points.ToList());
+        await LiveSegmentSerializer.SaveAsync(segmentPath, segment);
+
+        var pagesPath = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "WritingPad",
+            "pages.json");
+        var store = await PageStore.LoadAsync(pagesPath);
+        var page = store.FindPageForSegment(id) ?? store.CreatePage(id, DateTimeOffset.UtcNow);
+        await store.SaveAsync(pagesPath);
+        StatusText.Text = $"Saved live session as page {page.Id[..8]}";
+    }
+
+    private async void Export_Click(object sender, RoutedEventArgs e)
+    {
+        var directory = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "WritingPad",
+            "exports");
+        Directory.CreateDirectory(directory);
+        var path = Path.Combine(directory, "live.png");
+
+        using var device = CanvasDevice.GetSharedDevice();
+        using var renderTarget = new CanvasRenderTarget(device, 1400, 900, 96);
+        using (var drawingSession = renderTarget.CreateDrawingSession())
+        {
+            DrawLive(drawingSession, 1400, 900);
+        }
+
+        await renderTarget.SaveAsync(path, CanvasBitmapFileFormat.Png);
+        StatusText.Text = $"Exported {path}";
+    }
+
+    private void DrawLive(CanvasDrawingSession session, float width, float height)
+    {
+        session.Clear(Color.FromArgb(255, 255, 255, 255));
+
+        var margin = 24f;
+        var scale = (float)Math.Min(
+            (width - (2 * margin)) / NoteWidth,
+            (height - (2 * margin)) / NoteHeight);
+        if (scale <= 0)
+        {
+            return;
+        }
+
+        var offsetX = (width - ((float)NoteWidth * scale)) / 2f;
+        var offsetY = (height - ((float)NoteHeight * scale)) / 2f;
+        session.DrawRectangle(
+            offsetX,
+            offsetY,
+            (float)NoteWidth * scale,
+            (float)NoteHeight * scale,
+            BorderColor,
+            1f);
+
+        Vector2? previous = null;
+        var drawing = false;
+        foreach (var point in _points)
+        {
+            var mapped = Map(point, offsetX, offsetY, scale);
+            if (point.Phase == RecordedPointPhase.Begin)
+            {
+                previous = mapped;
+                drawing = true;
+                continue;
+            }
+
+            if (point.Phase is RecordedPointPhase.Move or RecordedPointPhase.End)
+            {
+                if (drawing && previous.HasValue && point.Pressure > 0)
+                {
+                    var pressure = Math.Clamp((point.Pressure - 334f) / (2047f - 334f), 0f, 1f);
+                    session.DrawLine(previous.Value, mapped, InkColor, 0.5f + (pressure * 1.5f));
+                }
+
+                previous = mapped;
+                if (point.Phase == RecordedPointPhase.End)
+                {
+                    drawing = false;
+                }
+            }
+        }
+    }
+
+    private static Vector2 Map(RecordedPoint point, float offsetX, float offsetY, float scale)
+    {
+        var noteX = RawMaxY - point.Y;
+        var noteY = point.X;
+        return new Vector2(
+            offsetX + ((float)noteX * scale),
+            offsetY + ((float)noteY * scale));
+    }
+}
+
+
+
+

@@ -2,6 +2,19 @@
 *.apk
 com-wacom-mate.apk
 
+# .NET build output
+bin/
+obj/
+.vs/
+TestResults/
+*.user
+*.suo
+
+# Local runtime data
+data/
+logs/
+exports/
+
 # OS/editor junk
 .DS_Store
 Thumbs.db

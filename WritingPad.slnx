@@ -1,0 +1,12 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/WritingPad.BleSpike/WritingPad.BleSpike.csproj" />
+    <Project Path="src/WritingPad.Core/WritingPad.Core.csproj" />
+    <Project Path="src/WritingPad.Windows/WritingPad.Windows.csproj">
+      <Platform Project="x86" />
+    </Project>
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/WritingPad.Core.Tests/WritingPad.Core.Tests.csproj" />
+  </Folder>
+</Solution>

@@ -1,4 +1,4 @@
-# AGENTS.md
+﻿# AGENTS.md
 
 ## 0. Purpose
 
@@ -130,6 +130,8 @@ Note IDs and document IDs are UUID-based sync payloads. Page IDs are used by the
 | `WA-BBR` / `WA-BBR.SI` | `BARBERA` |
 
 Suffix `.sa` / `.SI` indicates data-session-ready. The other state is user-confirmation.
+
+Observed in the Windows POC: a Bamboo Slate A4 advertises `UG-CLR.sa` with company ID `0x4755`, which maps to `COLUMBIA_CONSUMER` in the data-session-ready state. The app maps `COLUMBIA_CONSUMER` to firmware compliance level 2 (`Fw122Impl`).
 
 ### Connection flow
 
@@ -494,6 +496,15 @@ Common/inferred values:
 | `BARBERA` / `DISCOVERY` / others | 0.04 | `21600 x 14800` | `29700 x 21600` |
 
 These are inferred from `persisNoteSize()` scale and 592x864 / 864x1188 DP note sizes. The pad-reported parameters are authoritative.
+
+Observed on the Bamboo Slate A4 (`COLUMBIA_CONSUMER`):
+
+```text
+NOTE_WIDTH  = 29700
+NOTE_HEIGHT = 21600
+```
+
+A downloaded Slate A4 file reported version `0x74623862` and decoded as 482 points / 2 strokes across 1.7 KB compressed.
 
 ### Raw-to-note transform
 
@@ -1080,7 +1091,7 @@ Handle `SecurityException` gracefully and surface a permission error.
 ## 19. Open questions
 
 - Exact mapping of `DeviceType` enum to marketing product names.
-- Exact A4 raw dimensions for each device family.
+- Exact A4 raw dimensions for the remaining device families; the Slate A4 `COLUMBIA_CONSUMER` case is known.
 - Contents of bytes 4..15 in the newer recorded-file header.
 - Whether the native LevelDB diff-sync format can be read without the original native library.
 - Exact Wacom cloud HWR/DOC response contracts beyond the observed JSON fields.
@@ -1100,5 +1111,60 @@ Handle `SecurityException` gracefully and surface a permission error.
 8. Implement local note storage and thumbnail generation.
 9. Implement layer/stroke editing and undo/redo.
 10. Add cloud sync and HWR as optional modules.
-11. Add migration/import tooling.
+11. Keep Android app import/migration out of scope unless re-approved.
 12. Add Android 12-15 compatibility tests.
+
+## 21. Project design docs and SIM
+
+The Windows rebuild is documented separately from this protocol reference.
+
+- Design: `docs/design/0001-writing-pad-windows-design.md`
+- POC plan and log: `docs/poc/0001-ble-import-poc.md`
+- POC 0002 page continuation: `docs/poc/0002-page-continuation.md`
+- POC 0003 live mode: `docs/poc/0003-live-mode.md`
+- POC 0004 live session page: `docs/poc/0004-live-session-page.md`
+- POC 0005 local page library: `docs/poc/0005-local-page-library.md`
+- POC 0006 page metadata/tags/search: `docs/poc/0006-page-metadata-tags-search.md`
+- POC 0007 page management: `docs/poc/0007-page-management.md`
+- POC 0008 page editing v1: `docs/poc/0008-page-editing.md`
+- POC 0009 export formats v1: `docs/poc/0009-export-formats.md`
+- POC 0010 page merge: `docs/poc/0010-page-merge.md`
+- POC 0011 connection status: `docs/poc/0011-connection-status.md`
+- Enhancements backlog: `docs/enhancements.md`
+- Test backlog: `docs/test-backlog.md`
+- Development setup: `docs/dev-setup.md`
+- ADR index: `docs/adr/README.md`
+- ADR template: `docs/adr/template.md`
+- SIM policy: `docs/sim/README.md`
+- SIM template: `docs/sim/SIM-0000-template.md`
+- SIM entries: `docs/sim/entries/`
+
+### ADR rules
+
+- One decision per ADR.
+- Use `Proposed`, `Accepted`, `Superseded`, or `Rejected`.
+- Do not rewrite accepted ADRs; supersede them with a new ADR.
+- Link related design docs, SIM entries, and tests.
+
+### SIM rules
+
+SIM (Self-Improvement Memory) records only test-breaking changes and regression traps. It is not a PR changelog.
+
+Before fixing a regression:
+
+1. Search `docs/sim/entries/`.
+2. Add or update a SIM entry if a test breaks.
+3. Fix the root cause.
+4. Add a regression test or guardrail.
+5. Mark the entry `verified` only after the test passes.
+
+Do not record secrets, tokens, note content, or personal data in SIM entries.
+
+
+
+
+
+
+
+
+

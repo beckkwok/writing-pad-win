@@ -1,0 +1,384 @@
+﻿using System.Numerics;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using Microsoft.Graphics.Canvas;
+using Microsoft.Graphics.Canvas.UI.Xaml;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Navigation;
+using Windows.Foundation;
+using Windows.UI;
+using WritingPad.Core.Editing;
+using WritingPad.Core.Live;
+using WritingPad.Core.Pages;
+using WritingPad.Core.Recorded;
+
+namespace WritingPad_Windows;
+
+public sealed partial class EditPagePage : Page
+{
+    private const int RawMaxX = 29700;
+    private const int RawMaxY = 21600;
+    private const double NoteWidth = RawMaxY;
+    private const double NoteHeight = RawMaxX;
+
+    private static readonly Color InkColor = Color.FromArgb(255, 24, 72, 140);
+    private static readonly Color SelectedColor = Color.FromArgb(255, 198, 80, 24);
+    private static readonly Color BorderColor = Color.FromArgb(255, 210, 210, 210);
+    private static readonly Color SelectionColor = Color.FromArgb(180, 24, 72, 140);
+
+    private readonly HashSet<int> _selected = [];
+    private readonly Stack<List<EditableStroke>> _undo = [];
+    private readonly Stack<List<EditableStroke>> _redo = [];
+
+    private PageDefinition? _page;
+    private List<EditableStroke> _strokes = [];
+    private bool _dragging;
+    private bool _hasSelectionRect;
+    private Point _dragStart;
+    private Point _dragCurrent;
+
+    public EditPagePage()
+    {
+        InitializeComponent();
+    }
+
+    protected override async void OnNavigatedTo(NavigationEventArgs e)
+    {
+        base.OnNavigatedTo(e);
+        var pageId = e.Parameter as string;
+        if (string.IsNullOrWhiteSpace(pageId))
+        {
+            InfoText.Text = "No page selected.";
+            return;
+        }
+
+        var catalog = await PageCatalog.LoadAsync();
+        _page = catalog.Pages.FirstOrDefault(page => page.Id == pageId);
+        if (_page is null)
+        {
+            InfoText.Text = "Page not found.";
+            return;
+        }
+
+        var segments = catalog.Resolve(_page);
+        _strokes = StrokeExtractor.Extract(segments.Select(segment => segment.Page));
+        _selected.Clear();
+        _undo.Clear();
+        _redo.Clear();
+        UpdateButtons();
+        UpdateInfo();
+        Canvas.Invalidate();
+    }
+
+    private void Back_Click(object sender, RoutedEventArgs e)
+    {
+        if (Frame.CanGoBack)
+        {
+            Frame.GoBack();
+        }
+    }
+
+    private void Undo_Click(object sender, RoutedEventArgs e)
+    {
+        if (_undo.Count == 0)
+        {
+            return;
+        }
+
+        _redo.Push([.. _strokes]);
+        _strokes = _undo.Pop();
+        _selected.Clear();
+        UpdateButtons();
+        UpdateInfo();
+        Canvas.Invalidate();
+    }
+
+    private void Redo_Click(object sender, RoutedEventArgs e)
+    {
+        if (_redo.Count == 0)
+        {
+            return;
+        }
+
+        _undo.Push([.. _strokes]);
+        _strokes = _redo.Pop();
+        _selected.Clear();
+        UpdateButtons();
+        UpdateInfo();
+        Canvas.Invalidate();
+    }
+
+    private void Delete_Click(object sender, RoutedEventArgs e)
+    {
+        if (_selected.Count == 0)
+        {
+            return;
+        }
+
+        _undo.Push([.. _strokes]);
+        _redo.Clear();
+        foreach (var index in _selected.OrderByDescending(index => index))
+        {
+            if (index >= 0 && index < _strokes.Count)
+            {
+                _strokes.RemoveAt(index);
+            }
+        }
+
+        _selected.Clear();
+        UpdateButtons();
+        UpdateInfo();
+        Canvas.Invalidate();
+    }
+
+    private async void SaveAsNewPage_Click(object sender, RoutedEventArgs e)
+    {
+        if (_page is null || _strokes.Count == 0)
+        {
+            InfoText.Text = "Nothing to save.";
+            return;
+        }
+
+        var points = _strokes.SelectMany(stroke => stroke.Points).ToList();
+        var id = Convert.ToHexString(
+            SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(points))))
+            .ToLowerInvariant();
+        var segmentPath = Path.Combine(PageCatalog.LiveSegmentsDirectory, $"{id}.json");
+        await LiveSegmentSerializer.SaveAsync(
+            segmentPath,
+            new LiveSegmentFile(id, DateTimeOffset.UtcNow, points));
+
+        var store = await PageStore.LoadAsync(PageCatalog.PagesPath);
+        var newPage = store.CreatePage(id, DateTimeOffset.UtcNow);
+        var title = string.IsNullOrWhiteSpace(_page.Title)
+            ? "Edited page"
+            : $"{_page.Title} edited";
+        newPage = store.UpdateMetadata(newPage, title, _page.Tags, DateTimeOffset.UtcNow);
+        await store.SaveAsync(PageCatalog.PagesPath);
+
+        Frame.Navigate(typeof(PagePreviewPage), newPage.Id);
+    }
+
+    private void Canvas_Draw(CanvasControl sender, CanvasDrawEventArgs args)
+    {
+        var session = args.DrawingSession;
+        session.Clear(Color.FromArgb(255, 255, 255, 255));
+
+        var width = (float)sender.ActualWidth;
+        var height = (float)sender.ActualHeight;
+        var (scale, offsetX, offsetY) = GetTransform(width, height);
+        session.DrawRectangle(
+            offsetX,
+            offsetY,
+            (float)NoteWidth * scale,
+            (float)NoteHeight * scale,
+            BorderColor,
+            1f);
+
+        for (var i = 0; i < _strokes.Count; i++)
+        {
+            DrawStroke(session, _strokes[i], _selected.Contains(i), offsetX, offsetY, scale);
+        }
+
+        if (_hasSelectionRect)
+        {
+            var left = (float)Math.Min(_dragStart.X, _dragCurrent.X);
+            var top = (float)Math.Min(_dragStart.Y, _dragCurrent.Y);
+            var rectWidth = (float)Math.Abs(_dragStart.X - _dragCurrent.X);
+            var rectHeight = (float)Math.Abs(_dragStart.Y - _dragCurrent.Y);
+            session.FillRectangle(left, top, rectWidth, rectHeight, SelectionColor);
+            session.DrawRectangle(left, top, rectWidth, rectHeight, InkColor, 1f);
+        }
+    }
+
+    private static void DrawStroke(
+        CanvasDrawingSession session,
+        EditableStroke stroke,
+        bool selected,
+        float offsetX,
+        float offsetY,
+        float scale)
+    {
+        Vector2? previous = null;
+        var drawing = false;
+        foreach (var point in stroke.Points)
+        {
+            var mapped = Map(point, offsetX, offsetY, scale);
+            if (point.Phase == RecordedPointPhase.Begin)
+            {
+                previous = mapped;
+                drawing = true;
+                continue;
+            }
+
+            if (point.Phase is RecordedPointPhase.Move or RecordedPointPhase.End)
+            {
+                if (drawing && previous.HasValue)
+                {
+                    var pressure = Math.Clamp((point.Pressure - 334f) / (2047f - 334f), 0f, 1f);
+                    var thickness = 1.5f + (pressure * 4f) + (selected ? 1.5f : 0f);
+                    session.DrawLine(
+                        previous.Value,
+                        mapped,
+                        selected ? SelectedColor : InkColor,
+                        thickness);
+                }
+
+                previous = mapped;
+                if (point.Phase == RecordedPointPhase.End)
+                {
+                    drawing = false;
+                }
+            }
+        }
+    }
+
+    private void Canvas_PointerPressed(object sender, PointerRoutedEventArgs e)
+    {
+        _dragStart = e.GetCurrentPoint(Canvas).Position;
+        _dragCurrent = _dragStart;
+        _dragging = true;
+        _hasSelectionRect = true;
+        _selected.Clear();
+        Canvas.CapturePointer(e.Pointer);
+        UpdateButtons();
+        Canvas.Invalidate();
+        e.Handled = true;
+    }
+
+    private void Canvas_PointerMoved(object sender, PointerRoutedEventArgs e)
+    {
+        if (!_dragging)
+        {
+            return;
+        }
+
+        _dragCurrent = e.GetCurrentPoint(Canvas).Position;
+        Canvas.Invalidate();
+        e.Handled = true;
+    }
+
+    private void Canvas_PointerReleased(object sender, PointerRoutedEventArgs e)
+    {
+        if (!_dragging)
+        {
+            return;
+        }
+
+        _dragCurrent = e.GetCurrentPoint(Canvas).Position;
+        _dragging = false;
+        _hasSelectionRect = false;
+        Canvas.ReleasePointerCapture(e.Pointer);
+
+        var (scale, offsetX, offsetY) = GetTransform((float)Canvas.ActualWidth, (float)Canvas.ActualHeight);
+        var start = ScreenToNote(_dragStart, scale, offsetX, offsetY);
+        var end = ScreenToNote(_dragCurrent, scale, offsetX, offsetY);
+        var selection = Normalize(start, end);
+        var isClick = Math.Abs(_dragStart.X - _dragCurrent.X) < 4
+            && Math.Abs(_dragStart.Y - _dragCurrent.Y) < 4;
+        if (isClick)
+        {
+            selection = new Rect(selection.X - 500, selection.Y - 500, 1000, 1000);
+        }
+
+        for (var i = 0; i < _strokes.Count; i++)
+        {
+            if (Intersects(GetBounds(_strokes[i]), selection))
+            {
+                _selected.Add(i);
+            }
+        }
+
+        UpdateButtons();
+        UpdateInfo();
+        Canvas.Invalidate();
+        e.Handled = true;
+    }
+
+    private void Canvas_PointerCaptureLost(object sender, PointerRoutedEventArgs e)
+    {
+        _dragging = false;
+        _hasSelectionRect = false;
+        Canvas.Invalidate();
+    }
+
+    private static (float Scale, float OffsetX, float OffsetY) GetTransform(float width, float height)
+    {
+        var margin = 24f;
+        var scale = (float)Math.Min(
+            (width - (2 * margin)) / NoteWidth,
+            (height - (2 * margin)) / NoteHeight);
+        var offsetX = (width - ((float)NoteWidth * scale)) / 2f;
+        var offsetY = (height - ((float)NoteHeight * scale)) / 2f;
+        return (scale, offsetX, offsetY);
+    }
+
+    private static Vector2 Map(RecordedPoint point, float offsetX, float offsetY, float scale)
+    {
+        var noteX = RawMaxY - point.Y;
+        var noteY = point.X;
+        return new Vector2(
+            offsetX + ((float)noteX * scale),
+            offsetY + ((float)noteY * scale));
+    }
+
+    private static Point ScreenToNote(Point point, float scale, float offsetX, float offsetY)
+    {
+        return new Point(
+            (point.X - offsetX) / scale,
+            (point.Y - offsetY) / scale);
+    }
+
+    private static Rect Normalize(Point a, Point b)
+    {
+        var x = Math.Min(a.X, b.X);
+        var y = Math.Min(a.Y, b.Y);
+        return new Rect(x, y, Math.Abs(a.X - b.X), Math.Abs(a.Y - b.Y));
+    }
+
+    private static Rect GetBounds(EditableStroke stroke)
+    {
+        var minX = double.MaxValue;
+        var minY = double.MaxValue;
+        var maxX = double.MinValue;
+        var maxY = double.MinValue;
+        foreach (var point in stroke.Points)
+        {
+            var noteX = RawMaxY - point.Y;
+            var noteY = point.X;
+            minX = Math.Min(minX, noteX);
+            minY = Math.Min(minY, noteY);
+            maxX = Math.Max(maxX, noteX);
+            maxY = Math.Max(maxY, noteY);
+        }
+
+        return new Rect(minX, minY, Math.Max(1, maxX - minX), Math.Max(1, maxY - minY));
+    }
+
+    private static bool Intersects(Rect a, Rect b)
+    {
+        return a.X < b.X + b.Width
+            && a.X + a.Width > b.X
+            && a.Y < b.Y + b.Height
+            && a.Y + a.Height > b.Y;
+    }
+
+    private void UpdateButtons()
+    {
+        UndoButton.IsEnabled = _undo.Count > 0;
+        RedoButton.IsEnabled = _redo.Count > 0;
+        DeleteButton.IsEnabled = _selected.Count > 0;
+        SaveButton.IsEnabled = _strokes.Count > 0;
+    }
+
+    private void UpdateInfo()
+    {
+        InfoText.Text =
+            $"{_strokes.Count} strokes | {_selected.Count} selected | " +
+            "drag a rectangle to select; click to select nearby strokes";
+    }
+}
+

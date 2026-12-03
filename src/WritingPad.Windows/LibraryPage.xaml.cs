@@ -1,0 +1,246 @@
+﻿using System.Collections.ObjectModel;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media.Imaging;
+using Microsoft.UI.Xaml.Navigation;
+using WritingPad.Core.Pages;
+
+namespace WritingPad_Windows;
+
+public sealed partial class LibraryPage : Page
+{
+    public ObservableCollection<PageCardItem> PageItems { get; } = [];
+
+    private readonly List<PageCardItem> _allItems = [];
+
+    public LibraryPage()
+    {
+        InitializeComponent();
+        Loaded += async (_, _) => await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        InfoText.Text = "Loading pages...";
+        PageItems.Clear();
+
+        var catalog = await PageCatalog.LoadAsync();
+        foreach (var page in catalog.Pages.OrderByDescending(page => page.UpdatedAt))
+        {
+            var segments = catalog.Resolve(page);
+            if (segments.Count == 0)
+            {
+                continue;
+            }
+
+            var thumbnailPath = Path.Combine(PageCatalog.ThumbnailsDirectory, $"{page.Id}.png");
+            if (!File.Exists(thumbnailPath))
+            {
+                await PageRenderer.RenderPageToPngAsync(segments, 520, 360, thumbnailPath);
+            }
+
+            var thumbnail = new BitmapImage(new Uri(thumbnailPath));
+            var title = string.IsNullOrWhiteSpace(page.Title)
+                ? $"Page {page.Id[..8]}"
+                : page.Title;
+            var tags = page.Tags.Count == 0
+                ? string.Empty
+                : $" | tags: {string.Join(", ", page.Tags)}";
+            _allItems.Add(new PageCardItem
+            {
+                Page = page,
+                Segments = segments,
+                Thumbnail = thumbnail,
+                Title = title,
+                Detail = $"{page.UpdatedAt.LocalDateTime:g} | {segments.Count} segments | {catalog.TotalPoints(page)} points{tags}"
+            });
+        }
+
+        ApplyFilter();
+    }
+
+    private void ApplyFilter()
+    {
+        var query = SearchBox.Text.Trim();
+        PageItems.Clear();
+        foreach (var item in _allItems)
+        {
+            var matchesTitle = item.Title.Contains(query, StringComparison.OrdinalIgnoreCase);
+            var matchesTag = item.Page.Tags.Any(tag => tag.Contains(query, StringComparison.OrdinalIgnoreCase));
+            if (query.Length == 0 || matchesTitle || matchesTag)
+            {
+                PageItems.Add(item);
+            }
+        }
+
+        InfoText.Text = $"{PageItems.Count} of {_allItems.Count} pages";
+        EmptyText.Visibility = PageItems.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        PagesGrid.Visibility = PageItems.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+        UpdateSelectionButtons();
+    }
+
+    private void Search_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        ApplyFilter();
+    }
+
+    private async void Reload_Click(object sender, RoutedEventArgs e)
+    {
+        await LoadAsync();
+    }
+
+    private void ReviewImport_Click(object sender, RoutedEventArgs e)
+    {
+        Frame.Navigate(typeof(MainPage));
+    }
+
+    private void LiveMode_Click(object sender, RoutedEventArgs e)
+    {
+        Frame.Navigate(typeof(LiveModePage));
+    }
+
+    private void PagesGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        UpdateSelectionButtons();
+    }
+
+    private void UpdateSelectionButtons()
+    {
+        var count = PagesGrid.SelectedItems.Count;
+        OpenButton.IsEnabled = count == 1;
+        DuplicateButton.IsEnabled = count > 0;
+        MergeButton.IsEnabled = count >= 2;
+        DeleteButton.IsEnabled = count > 0;
+        ExportButton.IsEnabled = count > 0;
+    }
+
+    private void Open_Click(object sender, RoutedEventArgs e)
+    {
+        if (PagesGrid.SelectedItems.Count == 1 && PagesGrid.SelectedItems[0] is PageCardItem item)
+        {
+            Frame.Navigate(typeof(PagePreviewPage), item.Page.Id);
+        }
+    }
+
+    private async void Duplicate_Click(object sender, RoutedEventArgs e)
+    {
+        var selected = PagesGrid.SelectedItems.OfType<PageCardItem>().ToList();
+        if (selected.Count == 0)
+        {
+            return;
+        }
+
+        var store = await PageStore.LoadAsync(PageCatalog.PagesPath);
+        foreach (var item in selected)
+        {
+            var page = store.Pages.FirstOrDefault(candidate => candidate.Id == item.Page.Id);
+            if (page is not null)
+            {
+                store.DuplicatePage(page, DateTimeOffset.UtcNow);
+            }
+        }
+
+        await store.SaveAsync(PageCatalog.PagesPath);
+        await LoadAsync();
+    }
+
+    private async void Merge_Click(object sender, RoutedEventArgs e)
+    {
+        var selected = PagesGrid.SelectedItems
+            .OfType<PageCardItem>()
+            .OrderBy(item => PageItems.IndexOf(item))
+            .ToList();
+        if (selected.Count < 2)
+        {
+            return;
+        }
+
+        var store = await PageStore.LoadAsync(PageCatalog.PagesPath);
+        var pages = selected
+            .Select(item => store.Pages.FirstOrDefault(candidate => candidate.Id == item.Page.Id))
+            .Where(page => page is not null)
+            .Cast<PageDefinition>()
+            .ToList();
+        if (pages.Count < 2)
+        {
+            InfoText.Text = "Could not load the selected pages.";
+            return;
+        }
+
+        var merged = store.MergePages(pages, DateTimeOffset.UtcNow);
+        await store.SaveAsync(PageCatalog.PagesPath);
+        await LoadAsync();
+        InfoText.Text = $"Merged {pages.Count} pages into {merged.Id[..8]}";
+    }
+
+    private async void Delete_Click(object sender, RoutedEventArgs e)
+    {
+        var selected = PagesGrid.SelectedItems.OfType<PageCardItem>().ToList();
+        if (selected.Count == 0)
+        {
+            return;
+        }
+
+        var dialog = new ContentDialog
+        {
+            Title = "Delete pages?",
+            Content = $"Delete {selected.Count} page(s) from the library? Segment files are kept.",
+            PrimaryButtonText = "Delete",
+            CloseButtonText = "Cancel",
+            XamlRoot = XamlRoot
+        };
+
+        if (await dialog.ShowAsync() != ContentDialogResult.Primary)
+        {
+            return;
+        }
+
+        var store = await PageStore.LoadAsync(PageCatalog.PagesPath);
+        foreach (var item in selected)
+        {
+            store.DeletePage(item.Page.Id);
+        }
+
+        await store.SaveAsync(PageCatalog.PagesPath);
+        await LoadAsync();
+    }
+
+    private async void ExportSelected_Click(object sender, RoutedEventArgs e)
+    {
+        var selected = PagesGrid.SelectedItems.OfType<PageCardItem>().ToList();
+        if (selected.Count == 0)
+        {
+            return;
+        }
+
+        foreach (var item in selected)
+        {
+            var path = Path.Combine(
+                PageCatalog.ExportsDirectory,
+                $"page-{item.Page.Id[..8]}.png");
+            await PageRenderer.RenderPageToPngAsync(item.Segments, 1400, 900, path);
+        }
+
+        InfoText.Text = $"Exported {selected.Count} page(s)";
+    }
+
+    private void SelectAll_Click(object sender, RoutedEventArgs e)
+    {
+        PagesGrid.SelectAll();
+        UpdateSelectionButtons();
+    }
+}
+
+public sealed class PageCardItem
+{
+    public PageDefinition Page { get; set; } = null!;
+    public IReadOnlyList<LoadedSegment> Segments { get; set; } = [];
+    public BitmapImage Thumbnail { get; set; } = null!;
+    public string Title { get; set; } = string.Empty;
+    public string Detail { get; set; } = string.Empty;
+}
+
+
+
+
+
