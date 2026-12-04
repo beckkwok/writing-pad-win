@@ -1,6 +1,6 @@
-# ADR-0003: Local-first storage
+﻿# ADR-0003: Local-first storage
 
-- Status: Proposed
+- Status: Superseded by ADR-0011
 - Date: 2026-12-02
 - Owners: project team
 - Related: ADR-0004, design doc
@@ -80,3 +80,4 @@ Rejected: less portable and less familiar than SQLite.
 
 - Design: `docs/design/0001-writing-pad-windows-design.md`
 - ADR-0004: Cloud and HWR redesign
+
