@@ -15,7 +15,7 @@ separate enhancements.
 
 ## Current coverage
 
-- 114 passing Core unit tests.
+- 118 passing Core unit tests.
 - No coverage metric configured.
 - No automated BLE, WinUI, or rendering tests.
 
@@ -36,6 +36,7 @@ separate enhancements.
 | 0011 connection status | status-bar UI automation, physical disconnect/reconnect, auto-save on disconnect, reconnect backoff |
 | 0012 sync button | physical sync of multiple pad files, authorization, CRC retry, delete failure, duplicate import, cancel |
 | 0013 live auto-save | UI timer behavior, crash-window recovery, save-before-clear, unsaved prompt save/discard/cancel, concurrent save |
+| 0014 auto reconnect | hardware disconnect, power-cycle, walk-out-of-range, reconnect success/failure, fake BLE transport |
 
 ## Cross-cutting gaps
 
@@ -88,6 +89,7 @@ separate enhancements.
 3. Add golden-file tests for recorded and live decoders.
 4. Add UI automation smoke tests for main navigation and page actions.
 5. Keep a manual hardware test checklist for BLE pairing, download, and live mode.
+
 
 
 

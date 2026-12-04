@@ -16,7 +16,7 @@ than a production release.
 - Windows 10 1809+ / Windows 11
 - .NET 10
 - WinUI 3 + Win2D
-- 114 passing Core unit tests
+- 118 passing Core unit tests
 - Tested with a Bamboo Slate A4 (`COLUMBIA_CONSUMER` / `UG-CLR.sa`)
 - Enhancement work is tracked in [GitHub Issues](https://github.com/beckkwok/writing-pad-win/issues)
 
@@ -35,6 +35,7 @@ than a production release.
   - last-session persistence
   - periodic auto-save and crash-safe last-session writes
   - unsaved-drawing prompts before leave/close/new session; Cancel keeps live mode active
+  - automatic reconnect with bounded exponential backoff
   - save live session as a page
 - Local page library:
   - thumbnail cache
@@ -64,7 +65,6 @@ than a production release.
 
 These are tracked as enhancements or follow-up work:
 
-- Automatic reconnect with backoff.
 - Tag manager, sorting, and drag-and-drop page ordering.
 - Notebook grouping.
 - Live replay and continue-last-session.
@@ -196,6 +196,8 @@ Real notes and raw captures are not committed to this repository.
 ## License
 
 MIT. See [`LICENSE`](LICENSE).
+
+
 
 
 
