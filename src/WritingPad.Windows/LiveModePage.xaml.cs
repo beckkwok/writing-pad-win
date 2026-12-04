@@ -29,42 +29,44 @@ public sealed partial class LiveModePage : Page
     private readonly ConcurrentQueue<RecordedPoint> _incoming = new();
     private readonly List<RecordedPoint> _points = [];
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(33) };
+    private readonly DispatcherTimer _autoSaveTimer = new() { Interval = TimeSpan.FromSeconds(2) };
+    private readonly SemaphoreSlim _saveLock = new(1, 1);
     private readonly string _lastSessionPath = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "WritingPad",
         "live",
         "last-session.json");
     private LiveModeSession? _session;
+    private int _lastSavedPointCount;
+    private bool _hasUnsavedPage;
 
     public LiveModePage()
     {
         InitializeComponent();
         _timer.Tick += OnTimerTick;
+        _autoSaveTimer.Tick += OnAutoSaveTick;
         Loaded += OnLoaded;
         Unloaded += async (_, _) => await StopSessionAsync();
     }
 
     private async void OnLoaded(object sender, RoutedEventArgs e)
     {
-        if (!File.Exists(_lastSessionPath))
+        var result = await LiveSessionStore.LoadAsync(_lastSessionPath);
+        if (result.Status == LiveSessionLoadStatus.Loaded && result.Points.Count > 0)
         {
-            return;
+            _points.Clear();
+            _points.AddRange(result.Points);
+            _lastSavedPointCount = result.Points.Count;
+            _hasUnsavedPage = !await PageExistsForPointsAsync(result.Points);
+            StatusText.Text = _hasUnsavedPage
+                ? $"Loaded unsaved live session | {_points.Count} points"
+                : $"Loaded saved live session | {_points.Count} points";
+            Canvas.Invalidate();
         }
-
-        try
+        else if (result.Exception is not null)
         {
-            var json = await File.ReadAllTextAsync(_lastSessionPath);
-            var points = JsonSerializer.Deserialize<List<RecordedPoint>>(json);
-            if (points is { Count: > 0 })
-            {
-                _points.Clear();
-                _points.AddRange(points);
-                StatusText.Text = $"Loaded last live session | {_points.Count} points";
-                Canvas.Invalidate();
-            }
-        }
-        catch
-        {
+            await AppendLiveLogAsync(result.Exception);
+            StatusText.Text = $"Could not load last live session: {result.Exception.Message}";
         }
     }
 
@@ -90,7 +92,14 @@ public sealed partial class LiveModePage : Page
             return;
         }
 
+        if (!await ConfirmUnsavedAsync("starting a new session"))
+        {
+            return;
+        }
+
         _points.Clear();
+        _lastSavedPointCount = 0;
+        _hasUnsavedPage = false;
         while (_incoming.TryDequeue(out _))
         {
         }
@@ -112,6 +121,7 @@ public sealed partial class LiveModePage : Page
         {
             await _session.StartAsync(address);
             _timer.Start();
+            _autoSaveTimer.Start();
             Canvas.Invalidate();
         }
         catch (Exception exception)
@@ -124,20 +134,7 @@ public sealed partial class LiveModePage : Page
                 {
                     Message = message
                 });
-            try
-            {
-                var logDirectory = Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                    "WritingPad",
-                    "logs");
-                Directory.CreateDirectory(logDirectory);
-                await File.AppendAllTextAsync(
-                    Path.Combine(logDirectory, "live.log"),
-                    $"{DateTimeOffset.Now:O} {exception}{Environment.NewLine}");
-            }
-            catch
-            {
-            }
+            await AppendLiveLogAsync(exception);
         }
     }
 
@@ -149,6 +146,11 @@ public sealed partial class LiveModePage : Page
 
     private async void Back_Click(object sender, RoutedEventArgs e)
     {
+        if (!await ConfirmUnsavedAsync("leaving live mode"))
+        {
+            return;
+        }
+
         await StopSessionAsync();
         if (Frame.CanGoBack)
         {
@@ -167,14 +169,35 @@ public sealed partial class LiveModePage : Page
 
         if (changed)
         {
+            _hasUnsavedPage = true;
             StatusText.Text = $"Live mode | {_points.Count} points";
             Canvas.Invalidate();
+        }
+    }
+
+    private static async Task AppendLiveLogAsync(Exception exception)
+    {
+        try
+        {
+            var logDirectory = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "WritingPad",
+                "logs");
+            Directory.CreateDirectory(logDirectory);
+            await File.AppendAllTextAsync(
+                Path.Combine(logDirectory, "live.log"),
+                $"{DateTimeOffset.Now:O} {exception}{Environment.NewLine}");
+        }
+        catch (Exception logException)
+        {
+            System.Diagnostics.Debug.WriteLine(logException);
         }
     }
 
     private async Task HandleDisconnectedAsync()
     {
         _timer.Stop();
+        _autoSaveTimer.Stop();
         var session = _session;
         _session = null;
         if (session is not null)
@@ -191,6 +214,7 @@ public sealed partial class LiveModePage : Page
     private async Task StopSessionAsync()
     {
         _timer.Stop();
+        _autoSaveTimer.Stop();
         var session = _session;
         _session = null;
         if (session is not null)
@@ -204,6 +228,22 @@ public sealed partial class LiveModePage : Page
         await SaveLastSessionAsync();
     }
 
+    private async void OnAutoSaveTick(object? sender, object e)
+    {
+        if (_points.Count == 0 || _points.Count == _lastSavedPointCount)
+        {
+            return;
+        }
+
+        try
+        {
+            await SaveLastSessionAsync();
+        }
+        catch
+        {
+        }
+    }
+
     private async Task SaveLastSessionAsync()
     {
         if (_points.Count == 0)
@@ -211,15 +251,17 @@ public sealed partial class LiveModePage : Page
             return;
         }
 
-        var directory = Path.GetDirectoryName(_lastSessionPath);
-        if (!string.IsNullOrWhiteSpace(directory))
+        var snapshot = _points.ToList();
+        await _saveLock.WaitAsync();
+        try
         {
-            Directory.CreateDirectory(directory);
+            await LiveSessionStore.SaveAsync(_lastSessionPath, snapshot);
+            _lastSavedPointCount = snapshot.Count;
         }
-
-        await File.WriteAllTextAsync(
-            _lastSessionPath,
-            JsonSerializer.Serialize(_points));
+        finally
+        {
+            _saveLock.Release();
+        }
     }
 
     private void Canvas_Draw(CanvasControl sender, CanvasDrawEventArgs args)
@@ -229,15 +271,18 @@ public sealed partial class LiveModePage : Page
 
     private async void SaveAsPage_Click(object sender, RoutedEventArgs e)
     {
+        await SaveAsPageAsync();
+    }
+
+    private async Task<bool> SaveAsPageAsync()
+    {
         if (_points.Count == 0)
         {
             StatusText.Text = "Nothing to save.";
-            return;
+            return false;
         }
 
-        var id = Convert.ToHexString(
-            SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(_points))))
-            .ToLowerInvariant();
+        var id = GetSessionId(_points);
         var segmentsDirectory = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "WritingPad",
@@ -254,8 +299,85 @@ public sealed partial class LiveModePage : Page
         var store = await PageStore.LoadAsync(pagesPath);
         var page = store.FindPageForSegment(id) ?? store.CreatePage(id, DateTimeOffset.UtcNow);
         await store.SaveAsync(pagesPath);
+        _hasUnsavedPage = false;
         StatusText.Text = $"Saved live session as page {page.Id[..8]}";
+        return true;
     }
+
+    public bool HasUnsavedPage => _hasUnsavedPage && _points.Count > 0;
+
+    public async Task<bool> ConfirmUnsavedBeforeCloseAsync()
+    {
+        return await ConfirmUnsavedAsync("closing the app");
+    }
+
+    private async Task<bool> ConfirmUnsavedAsync(string action)
+    {
+        if (!HasUnsavedPage)
+        {
+            return true;
+        }
+
+        var dialog = new ContentDialog
+        {
+            Title = "Unsaved live drawing",
+            Content = $"Save this live drawing as a page before {action}?",
+            PrimaryButtonText = "Save as page",
+            SecondaryButtonText = "Discard",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Primary,
+            XamlRoot = XamlRoot
+        };
+
+        var result = await dialog.ShowAsync();
+        if (result == ContentDialogResult.Primary)
+        {
+            return await SaveAsPageAsync();
+        }
+
+        if (result == ContentDialogResult.Secondary)
+        {
+            ClearLastSession();
+            _points.Clear();
+            while (_incoming.TryDequeue(out _))
+            {
+            }
+
+            _hasUnsavedPage = false;
+            return true;
+        }
+
+        return false;
+    }
+
+    private void ClearLastSession()
+    {
+        if (File.Exists(_lastSessionPath))
+        {
+            File.Delete(_lastSessionPath);
+        }
+
+        _lastSavedPointCount = 0;
+    }
+
+    private async Task<bool> PageExistsForPointsAsync(IReadOnlyList<RecordedPoint> points)
+    {
+        var id = GetSessionId(points);
+        var pagesPath = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "WritingPad",
+            "pages.json");
+        var store = await PageStore.LoadAsync(pagesPath);
+        return store.FindPageForSegment(id) is not null;
+    }
+
+    private static string GetSessionId(IReadOnlyList<RecordedPoint> points)
+    {
+        return Convert.ToHexString(
+            SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(points))))
+            .ToLowerInvariant();
+    }
+
 
     private async void Export_Click(object sender, RoutedEventArgs e)
     {
@@ -338,6 +460,9 @@ public sealed partial class LiveModePage : Page
             offsetY + ((float)noteY * scale));
     }
 }
+
+
+
 
 
 

@@ -22,7 +22,9 @@ ADRs record decisions that shape the rebuild. They are not a PR log.
 | 0007 | Recorded-file enumeration is oldest-first and destructive | Accepted |
 | 0008 | Page continuation and append import | Accepted |
 | 0009 | Live mode real-time streaming | Accepted |
+| 0010 | Live-session load result codes and error logging | Accepted |
 
 ## Template
 
 Copy `template.md` to the next number.
+

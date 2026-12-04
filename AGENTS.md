@@ -1131,6 +1131,7 @@ The Windows rebuild is documented separately from this protocol reference.
 - POC 0010 page merge: `docs/poc/0010-page-merge.md`
 - POC 0011 connection status: `docs/poc/0011-connection-status.md`
 - POC 0012 sync button: `docs/poc/0012-sync-button.md`
+- POC 0013 live auto-save: `docs/poc/0013-live-autosave.md`
 - Enhancements backlog: `docs/enhancements.md`
 - Test backlog: `docs/test-backlog.md`
 - Development setup: `docs/dev-setup.md`
@@ -1160,6 +1161,8 @@ Before fixing a regression:
 5. Mark the entry `verified` only after the test passes.
 
 Do not record secrets, tokens, note content, or personal data in SIM entries.
+
+
 
 
 

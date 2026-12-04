@@ -1,4 +1,5 @@
-﻿using Microsoft.UI.Xaml;
+﻿using Microsoft.UI.Windowing;
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Media;
 using Windows.UI;
 using WritingPad.Core.Connectivity;
@@ -16,6 +17,8 @@ namespace WritingPad_Windows;
 public sealed partial class MainWindow : Window
 {
     private readonly ConnectionStatusService _connectionStatus = ConnectionStatusService.Current;
+    private bool _allowClose;
+    private bool _closePromptInProgress;
 
     public MainWindow()
     {
@@ -27,6 +30,7 @@ public sealed partial class MainWindow : Window
         AppWindow.SetIcon("Assets/AppIcon.ico");
 
         _connectionStatus.Changed += OnConnectionStatusChanged;
+        AppWindow.Closing += OnAppWindowClosing;
         Closed += (_, _) => _connectionStatus.Changed -= OnConnectionStatusChanged;
         UpdateConnectionStatus(_connectionStatus.Status);
 
@@ -36,6 +40,39 @@ public sealed partial class MainWindow : Window
             arguments.Any(argument => argument.Equals("--live", StringComparison.OrdinalIgnoreCase))
                 ? typeof(LiveModePage)
                 : typeof(LibraryPage));
+    }
+
+    private async void OnAppWindowClosing(AppWindow sender, AppWindowClosingEventArgs args)
+    {
+        if (_allowClose)
+        {
+            return;
+        }
+
+        if (RootFrame.Content is not LiveModePage liveMode || !liveMode.HasUnsavedPage)
+        {
+            return;
+        }
+
+        args.Cancel = true;
+        if (_closePromptInProgress)
+        {
+            return;
+        }
+
+        _closePromptInProgress = true;
+        try
+        {
+            if (await liveMode.ConfirmUnsavedBeforeCloseAsync())
+            {
+                _allowClose = true;
+                Close();
+            }
+        }
+        finally
+        {
+            _closePromptInProgress = false;
+        }
     }
 
     private void OnConnectionStatusChanged(ConnectionStatus status)
@@ -72,6 +109,7 @@ public sealed partial class MainWindow : Window
             : status.SuggestedAction;
     }
 }
+
 
 
 
