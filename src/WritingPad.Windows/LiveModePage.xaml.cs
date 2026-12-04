@@ -29,17 +29,21 @@ public sealed partial class LiveModePage : Page
     private readonly ConcurrentQueue<RecordedPoint> _incoming = new();
     private readonly List<RecordedPoint> _points = [];
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(33) };
+    private readonly DispatcherTimer _autoSaveTimer = new() { Interval = TimeSpan.FromSeconds(2) };
+    private readonly SemaphoreSlim _saveLock = new(1, 1);
     private readonly string _lastSessionPath = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "WritingPad",
         "live",
         "last-session.json");
     private LiveModeSession? _session;
+    private int _lastSavedPointCount;
 
     public LiveModePage()
     {
         InitializeComponent();
         _timer.Tick += OnTimerTick;
+        _autoSaveTimer.Tick += OnAutoSaveTick;
         Loaded += OnLoaded;
         Unloaded += async (_, _) => await StopSessionAsync();
     }
@@ -53,12 +57,12 @@ public sealed partial class LiveModePage : Page
 
         try
         {
-            var json = await File.ReadAllTextAsync(_lastSessionPath);
-            var points = JsonSerializer.Deserialize<List<RecordedPoint>>(json);
+            var points = await LiveSessionStore.LoadAsync(_lastSessionPath);
             if (points is { Count: > 0 })
             {
                 _points.Clear();
                 _points.AddRange(points);
+                _lastSavedPointCount = points.Count;
                 StatusText.Text = $"Loaded last live session | {_points.Count} points";
                 Canvas.Invalidate();
             }
@@ -90,7 +94,9 @@ public sealed partial class LiveModePage : Page
             return;
         }
 
+        await SaveLastSessionAsync();
         _points.Clear();
+        _lastSavedPointCount = 0;
         while (_incoming.TryDequeue(out _))
         {
         }
@@ -112,6 +118,7 @@ public sealed partial class LiveModePage : Page
         {
             await _session.StartAsync(address);
             _timer.Start();
+            _autoSaveTimer.Start();
             Canvas.Invalidate();
         }
         catch (Exception exception)
@@ -175,6 +182,7 @@ public sealed partial class LiveModePage : Page
     private async Task HandleDisconnectedAsync()
     {
         _timer.Stop();
+        _autoSaveTimer.Stop();
         var session = _session;
         _session = null;
         if (session is not null)
@@ -191,6 +199,7 @@ public sealed partial class LiveModePage : Page
     private async Task StopSessionAsync()
     {
         _timer.Stop();
+        _autoSaveTimer.Stop();
         var session = _session;
         _session = null;
         if (session is not null)
@@ -204,6 +213,22 @@ public sealed partial class LiveModePage : Page
         await SaveLastSessionAsync();
     }
 
+    private async void OnAutoSaveTick(object? sender, object e)
+    {
+        if (_points.Count == 0 || _points.Count == _lastSavedPointCount)
+        {
+            return;
+        }
+
+        try
+        {
+            await SaveLastSessionAsync();
+        }
+        catch
+        {
+        }
+    }
+
     private async Task SaveLastSessionAsync()
     {
         if (_points.Count == 0)
@@ -211,15 +236,17 @@ public sealed partial class LiveModePage : Page
             return;
         }
 
-        var directory = Path.GetDirectoryName(_lastSessionPath);
-        if (!string.IsNullOrWhiteSpace(directory))
+        var snapshot = _points.ToList();
+        await _saveLock.WaitAsync();
+        try
         {
-            Directory.CreateDirectory(directory);
+            await LiveSessionStore.SaveAsync(_lastSessionPath, snapshot);
+            _lastSavedPointCount = snapshot.Count;
         }
-
-        await File.WriteAllTextAsync(
-            _lastSessionPath,
-            JsonSerializer.Serialize(_points));
+        finally
+        {
+            _saveLock.Release();
+        }
     }
 
     private void Canvas_Draw(CanvasControl sender, CanvasDrawEventArgs args)
@@ -338,6 +365,7 @@ public sealed partial class LiveModePage : Page
             offsetY + ((float)noteY * scale));
     }
 }
+
 
 
 

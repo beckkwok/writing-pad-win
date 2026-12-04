@@ -34,7 +34,6 @@ Notebooks are **not required for POC 0005**. POC 0005 uses a flat page library.
 
 - **Continue last session**: start live mode without clearing the existing page,
   appending new points to the previous session.
-- Periodic auto-save during live mode.
 - Save a live session through the merge/separate continuation prompt.
 - Pressure/thickness settings.
 - Lost-point and latency diagnostics in the UI.
@@ -97,6 +96,7 @@ Requirements:
 
 - Test coverage gaps are tracked in `docs/test-backlog.md`.
 - Missing unit tests are to be addressed after the feature POC sequence is complete.
+
 
 
 
