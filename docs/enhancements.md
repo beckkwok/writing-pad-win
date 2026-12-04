@@ -15,7 +15,7 @@ They are tracked separately as optional enhancements.
 ## Storage
 
 - Store extracted strokes as JSON files as a simple persistence/interchange format.
-- Later, store JSON stroke records in a local database instead of one file per page.
+- Keep JSON/JSONL files as the default; evaluate SQLite only if benchmarks require full-text search, scale, or concurrency.
 - Keep the raw pad-file archive for reprocessing.
 - Add schema versioning, migrations, and corruption handling.
 - Consider compression, indexing, and transactional writes.
@@ -95,6 +95,8 @@ Requirements:
 
 - Test coverage gaps are tracked in `docs/test-backlog.md`.
 - Missing unit tests are to be addressed after the feature POC sequence is complete.
+
+
 
 
 

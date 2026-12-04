@@ -1,4 +1,5 @@
 ﻿using System.Text.Json;
+using WritingPad.Core.Storage;
 
 namespace WritingPad.Core.Pages;
 
@@ -28,6 +29,8 @@ public sealed class PageStore
     {
         WriteIndented = true
     };
+
+    public int SchemaVersion { get; init; } = StorageSchema.CurrentVersion;
 
     public List<PageDefinition> Pages { get; init; } = [];
 
@@ -150,8 +153,16 @@ public sealed class PageStore
         }
 
         await using var stream = File.OpenRead(path);
-        var store = await JsonSerializer.DeserializeAsync<PageStore>(stream, JsonOptions);
-        return store ?? new PageStore();
+        var store = await JsonSerializer.DeserializeAsync<PageStore>(stream, JsonOptions)
+            ?? new PageStore();
+        if (store.SchemaVersion > StorageSchema.CurrentVersion)
+        {
+            throw new InvalidDataException(
+                $"Page store schema {store.SchemaVersion} is newer than supported version " +
+                $"{StorageSchema.CurrentVersion}.");
+        }
+
+        return store;
     }
 
     public async Task SaveAsync(string path)
