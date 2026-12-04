@@ -165,12 +165,12 @@ public sealed partial class LiveModePage : Page
 
     private async void Back_Click(object sender, RoutedEventArgs e)
     {
-        await StopSessionAsync();
         if (!await ConfirmUnsavedAsync("leaving live mode"))
         {
             return;
         }
 
+        await StopSessionAsync();
         if (Frame.CanGoBack)
         {
             Frame.GoBack();

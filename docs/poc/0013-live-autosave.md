@@ -82,3 +82,4 @@ Cancel → drawing remains loaded
 - lost-point/latency diagnostics
 - append-only journal for zero-window crash recovery
 
+
