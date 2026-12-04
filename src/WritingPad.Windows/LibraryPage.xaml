@@ -44,6 +44,7 @@
                 Content="Export selected"
                 IsEnabled="False" />
             <Button
+                x:Name="SelectAllButton"
                 Click="SelectAll_Click"
                 Content="Select all" />
             <Button
@@ -123,6 +124,7 @@
         </Grid>
     </Grid>
 </Page>
+
 
 
 

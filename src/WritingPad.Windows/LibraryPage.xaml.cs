@@ -109,11 +109,16 @@ public sealed partial class LibraryPage : Page
     private void UpdateSelectionButtons()
     {
         var count = PagesGrid.SelectedItems.Count;
+        var visibleCount = PageItems.Count;
         OpenButton.IsEnabled = count == 1;
         DuplicateButton.IsEnabled = count > 0;
         MergeButton.IsEnabled = count >= 2;
         DeleteButton.IsEnabled = count > 0;
         ExportButton.IsEnabled = count > 0;
+        SelectAllButton.IsEnabled = visibleCount > 0;
+        SelectAllButton.Content = visibleCount > 0 && count >= visibleCount
+            ? "Select none"
+            : "Select all";
     }
 
     private void Open_Click(object sender, RoutedEventArgs e)
@@ -228,7 +233,15 @@ public sealed partial class LibraryPage : Page
 
     private void SelectAll_Click(object sender, RoutedEventArgs e)
     {
-        PagesGrid.SelectAll();
+        if (PageItems.Count > 0 && PagesGrid.SelectedItems.Count >= PageItems.Count)
+        {
+            PagesGrid.SelectedItems.Clear();
+        }
+        else
+        {
+            PagesGrid.SelectAll();
+        }
+
         UpdateSelectionButtons();
     }
 
@@ -307,6 +320,7 @@ public sealed class PageCardItem
     public string Title { get; set; } = string.Empty;
     public string Detail { get; set; } = string.Empty;
 }
+
 
 
 
