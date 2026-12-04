@@ -25,6 +25,7 @@ public sealed partial class LibraryPage : Page
     {
         InfoText.Text = "Loading pages...";
         PageItems.Clear();
+        _allItems.Clear();
 
         var catalog = await PageCatalog.LoadAsync();
         foreach (var page in catalog.Pages.OrderByDescending(page => page.UpdatedAt))
