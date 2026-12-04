@@ -7,7 +7,6 @@ They are tracked separately as optional enhancements.
 
 ## Connectivity
 
-- Automatic reconnect with backoff after an unexpected disconnect.
 - Connection history and diagnostics.
 - Background connection monitoring.
 - Optional low-battery warning before long transfers.
@@ -96,6 +95,7 @@ Requirements:
 
 - Test coverage gaps are tracked in `docs/test-backlog.md`.
 - Missing unit tests are to be addressed after the feature POC sequence is complete.
+
 
 
 

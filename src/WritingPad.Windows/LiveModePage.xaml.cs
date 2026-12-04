@@ -31,14 +31,20 @@ public sealed partial class LiveModePage : Page
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(33) };
     private readonly DispatcherTimer _autoSaveTimer = new() { Interval = TimeSpan.FromSeconds(2) };
     private readonly SemaphoreSlim _saveLock = new(1, 1);
+    private readonly ReconnectPolicy _reconnectPolicy = new(
+        maxAttempts: 8,
+        initialDelay: TimeSpan.FromSeconds(1),
+        maxDelay: TimeSpan.FromSeconds(15));
     private readonly string _lastSessionPath = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "WritingPad",
         "live",
         "last-session.json");
     private LiveModeSession? _session;
+    private CancellationTokenSource? _reconnectCancellation;
     private int _lastSavedPointCount;
     private bool _hasUnsavedPage;
+    private bool _isReconnecting;
 
     public LiveModePage()
     {
@@ -47,6 +53,29 @@ public sealed partial class LiveModePage : Page
         _autoSaveTimer.Tick += OnAutoSaveTick;
         Loaded += OnLoaded;
         Unloaded += async (_, _) => await StopSessionAsync();
+    }
+
+    private LiveModeSession CreateSession()
+    {
+        var session = new LiveModeSession();
+        session.PointReceived += point => _incoming.Enqueue(point);
+        session.StatusChanged += message =>
+            DispatcherQueue.TryEnqueue(() => StatusText.Text = message);
+        session.StateChanged += status =>
+            DispatcherQueue.TryEnqueue(() => ConnectionStatusService.Current.Set(status));
+        session.Disconnected += () =>
+            DispatcherQueue.TryEnqueue(OnSessionDisconnected);
+        return session;
+    }
+
+    private void OnSessionDisconnected()
+    {
+        if (_isReconnecting)
+        {
+            return;
+        }
+
+        _ = HandleDisconnectedAsync();
     }
 
     private async void OnLoaded(object sender, RoutedEventArgs e)
@@ -72,7 +101,7 @@ public sealed partial class LiveModePage : Page
 
     private async void Start_Click(object sender, RoutedEventArgs e)
     {
-        if (_session is not null)
+        if (_session is not null || _isReconnecting)
         {
             return;
         }
@@ -104,14 +133,7 @@ public sealed partial class LiveModePage : Page
         {
         }
 
-        _session = new LiveModeSession();
-        _session.PointReceived += point => _incoming.Enqueue(point);
-        _session.StatusChanged += message =>
-            DispatcherQueue.TryEnqueue(() => StatusText.Text = message);
-        _session.StateChanged += status =>
-            DispatcherQueue.TryEnqueue(() => ConnectionStatusService.Current.Set(status));
-        _session.Disconnected += () =>
-            DispatcherQueue.TryEnqueue(() => _ = HandleDisconnectedAsync());
+        _session = CreateSession();
 
         StartButton.IsEnabled = false;
         StopButton.IsEnabled = true;
@@ -196,6 +218,12 @@ public sealed partial class LiveModePage : Page
 
     private async Task HandleDisconnectedAsync()
     {
+        if (_isReconnecting)
+        {
+            return;
+        }
+
+        _isReconnecting = true;
         _timer.Stop();
         _autoSaveTimer.Stop();
         var session = _session;
@@ -206,13 +234,113 @@ public sealed partial class LiveModePage : Page
         }
 
         await SaveLastSessionAsync();
+        StartButton.IsEnabled = false;
+        StopButton.IsEnabled = true;
+        StatusText.Text = "Slate disconnected. Reconnecting...";
+        ConnectionStatusService.Current.Set(ConnectionStatus.Reconnecting);
+        _ = ReconnectAsync();
+    }
+
+    private async Task ReconnectAsync()
+    {
+        if (!ulong.TryParse(
+                AddressBox.Text.Replace(":", string.Empty),
+                NumberStyles.HexNumber,
+                CultureInfo.InvariantCulture,
+                out var address))
+        {
+            FailReconnect("Invalid Slate Bluetooth address.");
+            return;
+        }
+
+        using var cancellation = new CancellationTokenSource();
+        _reconnectCancellation = cancellation;
+        try
+        {
+            for (var attempt = 1; attempt <= _reconnectPolicy.MaxAttempts; attempt++)
+            {
+                cancellation.Token.ThrowIfCancellationRequested();
+                var message = $"Reconnecting... attempt {attempt}/{_reconnectPolicy.MaxAttempts}";
+                StatusText.Text = message;
+                ConnectionStatusService.Current.Set(
+                    ConnectionStatus.Reconnecting with { Message = message });
+
+                var candidate = CreateSession();
+                try
+                {
+                    await candidate.StartAsync(
+                        address,
+                        TimeSpan.FromSeconds(10),
+                        cancellation.Token);
+                    cancellation.Token.ThrowIfCancellationRequested();
+                    _session = candidate;
+                    _isReconnecting = false;
+                    _timer.Start();
+                    _autoSaveTimer.Start();
+                    StatusText.Text = "Reconnected. Live mode active.";
+                    ConnectionStatusService.Current.Set(ConnectionStatus.Live);
+                    return;
+                }
+                catch (OperationCanceledException)
+                {
+                    await candidate.DisposeAsync();
+                    return;
+                }
+                catch (Exception exception)
+                {
+                    await candidate.DisposeAsync();
+                    await AppendLiveLogAsync(exception);
+                    if (attempt >= _reconnectPolicy.MaxAttempts)
+                    {
+                        break;
+                    }
+
+                    var delay = _reconnectPolicy.GetDelay(attempt);
+                    StatusText.Text =
+                        $"Reconnect attempt {attempt}/{_reconnectPolicy.MaxAttempts} failed; " +
+                        $"retrying in {delay.TotalSeconds:0}s.";
+                    try
+                    {
+                        await Task.Delay(delay, cancellation.Token);
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        return;
+                    }
+                }
+            }
+
+            FailReconnect("Could not reconnect to the Slate.");
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        finally
+        {
+            _isReconnecting = false;
+            if (ReferenceEquals(_reconnectCancellation, cancellation))
+            {
+                _reconnectCancellation = null;
+            }
+        }
+    }
+
+    private void FailReconnect(string message)
+    {
+        _isReconnecting = false;
         StartButton.IsEnabled = true;
         StopButton.IsEnabled = false;
-        StatusText.Text = "Slate disconnected. Live points retained; save as page.";
+        StatusText.Text = $"{message} Your drawing is saved locally; save as page or try again.";
+        ConnectionStatusService.Current.Set(
+            ConnectionStatus.Failed(ConnectionFailureReason.PadDisconnected, hasUnsavedData: true) with
+            {
+                Message = message
+            });
     }
 
     private async Task StopSessionAsync()
     {
+        _reconnectCancellation?.Cancel();
         _timer.Stop();
         _autoSaveTimer.Stop();
         var session = _session;

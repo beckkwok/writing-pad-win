@@ -35,11 +35,19 @@ internal sealed class LiveModeSession : IAsyncDisposable
     public event Action<ConnectionStatus>? StateChanged;
     public event Action? Disconnected;
 
-    public async Task StartAsync(ulong address, CancellationToken cancellationToken = default)
+    public Task StartAsync(ulong address, CancellationToken cancellationToken = default)
+    {
+        return StartAsync(address, TimeSpan.FromSeconds(60), cancellationToken);
+    }
+
+    public async Task StartAsync(
+        ulong address,
+        TimeSpan advertisementTimeout,
+        CancellationToken cancellationToken = default)
     {
         StateChanged?.Invoke(ConnectionStatus.Scanning);
         Status("Waiting for the pad to advertise...");
-        var addressType = await WaitForAdvertisementAsync(address, TimeSpan.FromSeconds(60), cancellationToken);
+        var addressType = await WaitForAdvertisementAsync(address, advertisementTimeout, cancellationToken);
         StateChanged?.Invoke(ConnectionStatus.Connecting);
         Status("Connecting...");
         _device = await BluetoothLEDevice.FromBluetoothAddressAsync(address, addressType);
