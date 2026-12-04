@@ -2,7 +2,7 @@
 
 Status: Implemented (POC)  
 Date: 2026-12-03  
-Related: POC 0003, POC 0011, issue #5
+Related: POC 0003, POC 0011, ADR-0010, issue #5
 
 ## Objective
 
@@ -13,7 +13,8 @@ or the Slate disconnects.
 
 - `LiveSessionStore` in Core:
   - atomic save to `last-session.json.tmp`, then replace `last-session.json`
-  - load returns `null` for missing or corrupt JSON
+  - load returns a result code: `Missing`, `Loaded`, `Corrupt`, or `Unreadable`
+  - corrupt/unreadable results carry the exception and are logged by the UI
 - Live page:
   - auto-saves every 2 seconds when point count changed
   - saves current points before `Start` clears the buffer
@@ -55,13 +56,13 @@ saved and no prompt is shown.
 | New live session | Prompt to save/discard before clearing |
 | Leave live mode | Prompt to save/discard |
 | Close app | Prompt to save/discard |
-| Corrupt `last-session.json` | Ignored; app starts without crashing |
+| Corrupt `last-session.json` | Logged and shown as a load warning; app stays usable |
 
 Existing page/segment files are never deleted by auto-save.
 
 ## Test
 
-112 core tests pass.
+114 core tests pass.
 
 Manual UI checks:
 
@@ -81,5 +82,6 @@ Cancel → drawing remains loaded
 - pressure/thickness settings
 - lost-point/latency diagnostics
 - append-only journal for zero-window crash recovery
+
 
 

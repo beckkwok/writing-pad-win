@@ -3,6 +3,19 @@ using WritingPad.Core.Recorded;
 
 namespace WritingPad.Core.Live;
 
+public enum LiveSessionLoadStatus
+{
+    Missing,
+    Loaded,
+    Corrupt,
+    Unreadable
+}
+
+public sealed record LiveSessionLoadResult(
+    LiveSessionLoadStatus Status,
+    IReadOnlyList<RecordedPoint> Points,
+    Exception? Exception);
+
 public static class LiveSessionStore
 {
     private static readonly JsonSerializerOptions JsonOptions = new()
@@ -10,30 +23,43 @@ public static class LiveSessionStore
         WriteIndented = false
     };
 
-    public static async Task<List<RecordedPoint>?> LoadAsync(
+    public static async Task<LiveSessionLoadResult> LoadAsync(
         string path,
         CancellationToken cancellationToken = default)
     {
         if (!File.Exists(path))
         {
-            return null;
+            return new LiveSessionLoadResult(LiveSessionLoadStatus.Missing, [], null);
         }
 
         try
         {
             await using var stream = File.OpenRead(path);
-            return await JsonSerializer.DeserializeAsync<List<RecordedPoint>>(
+            var points = await JsonSerializer.DeserializeAsync<List<RecordedPoint>>(
                 stream,
                 JsonOptions,
                 cancellationToken);
+            if (points is null)
+            {
+                return new LiveSessionLoadResult(
+                    LiveSessionLoadStatus.Corrupt,
+                    [],
+                    new InvalidDataException($"Live session {path} contained no point array."));
+            }
+
+            return new LiveSessionLoadResult(LiveSessionLoadStatus.Loaded, points, null);
         }
-        catch (JsonException)
+        catch (JsonException exception)
         {
-            return null;
+            return new LiveSessionLoadResult(LiveSessionLoadStatus.Corrupt, [], exception);
         }
-        catch (IOException)
+        catch (IOException exception)
         {
-            return null;
+            return new LiveSessionLoadResult(LiveSessionLoadStatus.Unreadable, [], exception);
+        }
+        catch (UnauthorizedAccessException exception)
+        {
+            return new LiveSessionLoadResult(LiveSessionLoadStatus.Unreadable, [], exception);
         }
     }
 

@@ -21,8 +21,9 @@ public sealed class LiveSessionStoreTests
             await LiveSessionStore.SaveAsync(path, points);
             var loaded = await LiveSessionStore.LoadAsync(path);
 
-            Assert.NotNull(loaded);
-            Assert.Equal(points, loaded);
+            Assert.Equal(LiveSessionLoadStatus.Loaded, loaded.Status);
+            Assert.Null(loaded.Exception);
+            Assert.Equal(points, loaded.Points);
             Assert.False(File.Exists($"{path}.tmp"));
         }
         finally
@@ -47,9 +48,9 @@ public sealed class LiveSessionStoreTests
 
             var loaded = await LiveSessionStore.LoadAsync(path);
 
-            Assert.NotNull(loaded);
-            Assert.Single(loaded);
-            Assert.Equal(2, loaded[0].X);
+            Assert.Equal(LiveSessionLoadStatus.Loaded, loaded.Status);
+            Assert.Single(loaded.Points);
+            Assert.Equal(2, loaded.Points[0].X);
         }
         finally
         {
@@ -61,17 +62,19 @@ public sealed class LiveSessionStoreTests
     }
 
     [Fact]
-    public async Task Load_MissingFileReturnsNull()
+    public async Task Load_MissingFileReturnsMissingResult()
     {
         var path = Path.Combine(Path.GetTempPath(), $"writingpad-missing-{Guid.NewGuid():N}.json");
 
         var loaded = await LiveSessionStore.LoadAsync(path);
 
-        Assert.Null(loaded);
+        Assert.Equal(LiveSessionLoadStatus.Missing, loaded.Status);
+        Assert.Empty(loaded.Points);
+        Assert.Null(loaded.Exception);
     }
 
     [Fact]
-    public async Task Load_CorruptFileReturnsNull()
+    public async Task Load_CorruptFileReturnsCorruptResultWithException()
     {
         var path = Path.Combine(Path.GetTempPath(), $"writingpad-corrupt-{Guid.NewGuid():N}.json");
         try
@@ -80,7 +83,60 @@ public sealed class LiveSessionStoreTests
 
             var loaded = await LiveSessionStore.LoadAsync(path);
 
-            Assert.Null(loaded);
+            Assert.Equal(LiveSessionLoadStatus.Corrupt, loaded.Status);
+            Assert.Empty(loaded.Points);
+            Assert.IsType<System.Text.Json.JsonException>(loaded.Exception);
+        }
+        finally
+        {
+            if (File.Exists(path))
+            {
+                File.Delete(path);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task Load_NullJsonReturnsCorruptResult()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"writingpad-null-{Guid.NewGuid():N}.json");
+        try
+        {
+            await File.WriteAllTextAsync(path, "null");
+
+            var loaded = await LiveSessionStore.LoadAsync(path);
+
+            Assert.Equal(LiveSessionLoadStatus.Corrupt, loaded.Status);
+            Assert.Empty(loaded.Points);
+            Assert.NotNull(loaded.Exception);
+        }
+        finally
+        {
+            if (File.Exists(path))
+            {
+                File.Delete(path);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task Load_LockedFileReturnsUnreadableResultWithException()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"writingpad-locked-{Guid.NewGuid():N}.json");
+        try
+        {
+            await File.WriteAllTextAsync(path, "[]");
+            await using var locked = new FileStream(
+                path,
+                FileMode.Open,
+                FileAccess.ReadWrite,
+                FileShare.None);
+
+            var loaded = await LiveSessionStore.LoadAsync(path);
+
+            Assert.Equal(LiveSessionLoadStatus.Unreadable, loaded.Status);
+            Assert.Empty(loaded.Points);
+            Assert.IsAssignableFrom<IOException>(loaded.Exception);
         }
         finally
         {

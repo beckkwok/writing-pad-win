@@ -51,28 +51,22 @@ public sealed partial class LiveModePage : Page
 
     private async void OnLoaded(object sender, RoutedEventArgs e)
     {
-        if (!File.Exists(_lastSessionPath))
+        var result = await LiveSessionStore.LoadAsync(_lastSessionPath);
+        if (result.Status == LiveSessionLoadStatus.Loaded && result.Points.Count > 0)
         {
-            return;
+            _points.Clear();
+            _points.AddRange(result.Points);
+            _lastSavedPointCount = result.Points.Count;
+            _hasUnsavedPage = !await PageExistsForPointsAsync(result.Points);
+            StatusText.Text = _hasUnsavedPage
+                ? $"Loaded unsaved live session | {_points.Count} points"
+                : $"Loaded saved live session | {_points.Count} points";
+            Canvas.Invalidate();
         }
-
-        try
+        else if (result.Exception is not null)
         {
-            var points = await LiveSessionStore.LoadAsync(_lastSessionPath);
-            if (points is { Count: > 0 })
-            {
-                _points.Clear();
-                _points.AddRange(points);
-                _lastSavedPointCount = points.Count;
-                _hasUnsavedPage = !await PageExistsForPointsAsync(points);
-                StatusText.Text = _hasUnsavedPage
-                    ? $"Loaded unsaved live session | {_points.Count} points"
-                    : $"Loaded saved live session | {_points.Count} points";
-                Canvas.Invalidate();
-            }
-        }
-        catch
-        {
+            await AppendLiveLogAsync(result.Exception);
+            StatusText.Text = $"Could not load last live session: {result.Exception.Message}";
         }
     }
 
@@ -140,20 +134,7 @@ public sealed partial class LiveModePage : Page
                 {
                     Message = message
                 });
-            try
-            {
-                var logDirectory = Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                    "WritingPad",
-                    "logs");
-                Directory.CreateDirectory(logDirectory);
-                await File.AppendAllTextAsync(
-                    Path.Combine(logDirectory, "live.log"),
-                    $"{DateTimeOffset.Now:O} {exception}{Environment.NewLine}");
-            }
-            catch
-            {
-            }
+            await AppendLiveLogAsync(exception);
         }
     }
 
@@ -191,6 +172,25 @@ public sealed partial class LiveModePage : Page
             _hasUnsavedPage = true;
             StatusText.Text = $"Live mode | {_points.Count} points";
             Canvas.Invalidate();
+        }
+    }
+
+    private static async Task AppendLiveLogAsync(Exception exception)
+    {
+        try
+        {
+            var logDirectory = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "WritingPad",
+                "logs");
+            Directory.CreateDirectory(logDirectory);
+            await File.AppendAllTextAsync(
+                Path.Combine(logDirectory, "live.log"),
+                $"{DateTimeOffset.Now:O} {exception}{Environment.NewLine}");
+        }
+        catch (Exception logException)
+        {
+            System.Diagnostics.Debug.WriteLine(logException);
         }
     }
 
@@ -460,6 +460,7 @@ public sealed partial class LiveModePage : Page
             offsetY + ((float)noteY * scale));
     }
 }
+
 
 
 
