@@ -34,6 +34,7 @@ than a production release.
   - incremental Win2D rendering
   - last-session persistence
   - periodic auto-save and crash-safe last-session writes
+  - unsaved-drawing prompts before leave/close/new session
   - save live session as a page
 - Local page library:
   - thumbnail cache
@@ -195,5 +196,6 @@ Real notes and raw captures are not committed to this repository.
 ## License
 
 MIT. See [`LICENSE`](LICENSE).
+
 
 
