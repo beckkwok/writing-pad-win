@@ -1,4 +1,4 @@
-# POC 0016: File-based page, segment, and tag index
+﻿# POC 0016: File-based page, segment, and tag index
 
 Status: Implemented (POC)  
 Date: 2026-12-04  
@@ -33,7 +33,7 @@ operations do not repeatedly scan every page for lookup, search, or tag counts.
 
 - Added unit tests for page/segment lookup, shared segment ordering, tag counts,
   tag filtering, and search.
-- 121 core tests pass.
+- 125 core tests pass.
 - UI check:
   ```text
   Initial: 14 of 14 pages
@@ -46,3 +46,4 @@ operations do not repeatedly scan every page for lookup, search, or tag counts.
 - Persisting the index to disk.
 - Full-text/incremental indexing.
 - SQLite/FTS fallback if benchmarks require it.
+
