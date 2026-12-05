@@ -41,7 +41,6 @@ The Wacom Inkspace cloud is treated as a private, unstable API. It will not be c
 
 ### Secondary goals
 
-- Import existing notes from the Android app where practical.
 - Provide optional sync through a user-selected backend.
 - Provide optional handwriting recognition through a local or user-configured provider.
 - Support future mobile or web shells without rewriting the protocol/storage core.
@@ -51,7 +50,7 @@ The Wacom Inkspace cloud is treated as a private, unstable API. It will not be c
 - Reusing Wacom firmware, proprietary assets, or the Wacom cloud secret.
 - Reproducing the exact Android UI.
 - Achieving full Android feature parity in the first release.
-- Direct LevelDB compatibility in v1 unless a migration blocker requires it.
+- Android/legacy SQLite/`.vg`/LevelDB migration is out of scope.
 - Cloud-dependent text recognition in the local-first default mode.
 
 ## 3. Scope and milestones
@@ -111,9 +110,9 @@ The Wacom Inkspace cloud is treated as a private, unstable API. It will not be c
                        |                    |
         +--------------v-----+     +--------v------------------+
         | Platform adapters  |     | Storage                   |
-        |  - BLE transport   |     |  - SQLite                 |
+        |  - BLE transport   |     |  - JSON/JSONL             |
         |  - filesystem      |     |  - raw import archive     |
-        |  - OS credentials  |     |  - FTS index              |
+        |  - OS credentials  |     |  - optional index         |
         +--------------------+     +---------------------------+
                        |
         +--------------v-------------------+
@@ -193,27 +192,30 @@ Rules:
 
 ### 5.3 Storage
 
-Proposed local database: SQLite.
+Local storage is file-based JSON/JSONL. SQLite is deferred; see ADR-0011.
 
-Reasons:
-
-- Mature on Windows and cross-platform.
-- Easy backup, inspection, and migration.
-- FTS5 supports local text search.
-- No dependency on the proprietary Android LevelDB store.
-
-Suggested layout:
+Current layout:
 
 ```text
 %LOCALAPPDATA%\WritingPad\
-  db\writingpad.sqlite
+  pages.json
   raw-imports\<sha256>.bin
-  thumbnails\<note-id>.png
+  live-segments\<id>.json
+  live\last-session.json
+  cache\page-thumbs\
   logs\
   exports\
 ```
 
-Raw imports are stored outside SQLite to keep the database small and allow replay.
+Rules:
+
+- The original `.bin` transfer is stored separately and remains the canonical
+  source for recorded-page replay.
+- Parsed JSON/JSONL is inspectable and may be regenerated from the raw transfer.
+- Do not embed binary pad data in JSON.
+- Add schema versions before changing stored fields.
+- Revisit SQLite only if benchmarks show a need for full-text search, larger
+  data sets, concurrency, or complex queries.
 
 ### 5.4 Rendering
 
@@ -358,7 +360,7 @@ Options:
 - User-configured recognition service.
 - No recognition in MVP.
 
-Text search should use locally recognized text in SQLite FTS5. It must not require the Wacom cloud.
+Text search should use locally recognized text with a file-based index. SQLite FTS is optional only if benchmarks require it. It must not require the Wacom cloud.
 
 Privacy:
 
@@ -483,7 +485,7 @@ Recovery:
 
 - Portable core owns protocol, parsing, model, and validation.
 - UI shell and BLE transport are replaceable adapters.
-- Storage uses a cross-platform SQLite library.
+- Storage uses versioned JSON/JSONL files (ADR-0011).
 - Avoid OS-specific types in public core APIs.
 - Keep platform-specific integration behind small interfaces.
 
@@ -531,4 +533,6 @@ See `docs/sim/README.md`.
 5. Do you want a plugin architecture from day one, or only after the MVP?
 6. What is the first export format that must be perfect: PNG, PDF, SVG, or WILL?
 7. How should portable builds bootstrap the Windows App SDK runtime?
+
+
 
