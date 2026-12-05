@@ -1,4 +1,4 @@
-using System.IO.Compression;
+﻿using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text.Json;
 
@@ -40,43 +40,69 @@ public static class BackupService
         var manifestFiles = new List<BackupFileEntry>();
         var totalBytes = 0L;
 
-        var destinationDirectory = Path.GetDirectoryName(destinationPath);
+        var destination = Path.GetFullPath(destinationPath);
+        var destinationDirectory = Path.GetDirectoryName(destination);
         if (!string.IsNullOrWhiteSpace(destinationDirectory))
         {
             Directory.CreateDirectory(destinationDirectory);
         }
 
-        if (File.Exists(destinationPath))
+        var temporaryPath = $"{destination}.{Guid.NewGuid():N}.tmp";
+        try
         {
-            File.Delete(destinationPath);
-        }
-
-        using (var archive = ZipFile.Open(destinationPath, ZipArchiveMode.Create))
-        {
-            foreach (var (absolutePath, relativePath) in files)
+            using (var archive = ZipFile.Open(temporaryPath, ZipArchiveMode.Create))
             {
-                cancellationToken.ThrowIfCancellationRequested();
-                var bytes = await File.ReadAllBytesAsync(absolutePath, cancellationToken);
-                var hash = Hash(bytes);
-                manifestFiles.Add(new BackupFileEntry(relativePath, bytes.Length, hash));
-                totalBytes += bytes.Length;
+                foreach (var (absolutePath, relativePath) in files)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    var bytes = await File.ReadAllBytesAsync(absolutePath, cancellationToken);
+                    var hash = Hash(bytes);
+                    manifestFiles.Add(new BackupFileEntry(relativePath, bytes.Length, hash));
+                    totalBytes += bytes.Length;
 
-                var entry = archive.CreateEntry(relativePath, CompressionLevel.Optimal);
-                await using var stream = entry.Open();
-                await stream.WriteAsync(bytes, cancellationToken);
+                    var entry = archive.CreateEntry(relativePath, CompressionLevel.Optimal);
+                    await using var stream = entry.Open();
+                    await stream.WriteAsync(bytes, cancellationToken);
+                }
+
+                var manifest = new BackupManifest(
+                    CurrentSchemaVersion,
+                    DateTimeOffset.UtcNow,
+                    appVersion,
+                    manifestFiles);
+                var manifestEntry = archive.CreateEntry(ManifestEntryName, CompressionLevel.Optimal);
+                await using var manifestStream = manifestEntry.Open();
+                await JsonSerializer.SerializeAsync(manifestStream, manifest, JsonOptions, cancellationToken);
             }
 
-            var manifest = new BackupManifest(
-                CurrentSchemaVersion,
-                DateTimeOffset.UtcNow,
-                appVersion,
-                manifestFiles);
-            var manifestEntry = archive.CreateEntry(ManifestEntryName, CompressionLevel.Optimal);
-            await using var manifestStream = manifestEntry.Open();
-            await JsonSerializer.SerializeAsync(manifestStream, manifest, JsonOptions, cancellationToken);
+            if (File.Exists(destination))
+            {
+                if (new FileInfo(destination).Length == 0)
+                {
+                    File.Delete(destination);
+                    File.Move(temporaryPath, destination);
+                }
+                else
+                {
+                    File.Replace(temporaryPath, destination, $"{destination}.bak", ignoreMetadataErrors: true);
+                }
+            }
+            else
+            {
+                File.Move(temporaryPath, destination);
+            }
+        }
+        catch
+        {
+            if (File.Exists(temporaryPath))
+            {
+                File.Delete(temporaryPath);
+            }
+
+            throw;
         }
 
-        return new BackupResult(destinationPath, manifestFiles.Count, totalBytes);
+        return new BackupResult(destination, manifestFiles.Count, totalBytes);
     }
 
     public static async Task<BackupManifest> ReadManifestAsync(
@@ -199,3 +225,4 @@ public static class BackupService
         return Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
     }
 }
+

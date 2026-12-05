@@ -1,4 +1,4 @@
-# POC 0017: Backup and restore bundle
+﻿# POC 0017: Backup and restore bundle
 
 Status: Implemented (Core POC)  
 Date: 2026-12-04  
@@ -22,6 +22,8 @@ data directory.
   - exports
   - logs
   - `appid.hex`
+- Writes to a temporary file first; a completed existing backup is preserved as
+  `<backup>.bak` instead of being deleted.
 - Adds `manifest.json` with:
   - schema version
   - creation time
@@ -50,4 +52,5 @@ data directory.
 - checksum mismatch rejected
 - missing manifest rejected
 
-121 core tests pass.
+123 core tests pass.
+

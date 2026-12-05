@@ -1,4 +1,4 @@
-using System.IO.Compression;
+﻿using System.IO.Compression;
 using System.Text;
 using WritingPad.Core.Storage;
 
@@ -99,6 +99,54 @@ public sealed class BackupServiceTests
         }
     }
 
+    [Fact]
+    public async Task Create_PreservesNonEmptyPreviousBackupAsBak()
+    {
+        var root = CreateTempDirectory();
+        var source = Path.Combine(root, "source");
+        var backup = Path.Combine(root, "writingpad-backup.zip");
+
+        try
+        {
+            WriteFile(source, "pages.json", "{\"Pages\":[]}");
+            await BackupService.CreateAsync(source, backup);
+            var firstBackup = await File.ReadAllBytesAsync(backup);
+
+            WriteFile(source, "pages.json", "{\"Pages\":[{\"Id\":\"new\"}]}");
+            await BackupService.CreateAsync(source, backup);
+
+            Assert.True(File.Exists($"{backup}.bak"));
+            Assert.Equal(firstBackup, await File.ReadAllBytesAsync($"{backup}.bak"));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task Create_ReplacesEmptyPreviousBackupWithoutBak()
+    {
+        var root = CreateTempDirectory();
+        var source = Path.Combine(root, "source");
+        var backup = Path.Combine(root, "writingpad-backup.zip");
+
+        try
+        {
+            WriteFile(source, "pages.json", "{\"Pages\":[]}");
+            await File.WriteAllBytesAsync(backup, []);
+
+            await BackupService.CreateAsync(source, backup);
+
+            Assert.False(File.Exists($"{backup}.bak"));
+            Assert.True(File.Exists(backup));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
     private static string CreateTempDirectory()
     {
         var path = Path.Combine(Path.GetTempPath(), $"writingpad-backup-{Guid.NewGuid():N}");
@@ -118,3 +166,4 @@ public sealed class BackupServiceTests
         File.WriteAllText(path, content);
     }
 }
+
