@@ -52,6 +52,7 @@ data directory.
 - checksum mismatch rejected
 - missing manifest rejected
 
-128 core tests pass.
+130 core tests pass.
+
 
 
