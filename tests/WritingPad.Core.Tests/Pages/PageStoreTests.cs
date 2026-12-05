@@ -16,6 +16,7 @@ public sealed class PageStoreTests
         await store.SaveAsync(path);
         var loaded = await PageStore.LoadAsync(path);
 
+        Assert.Equal(1, loaded.SchemaVersion);
         Assert.Single(loaded.Pages);
         Assert.Equal(new[] { "segment-a", "segment-b" }, loaded.Pages[0].SegmentIds);
         Assert.Equal(page.Id, loaded.Pages[0].Id);
@@ -73,8 +74,40 @@ public sealed class PageStoreTests
 
         var loaded = await PageStore.LoadAsync(path);
 
+        Assert.Equal(1, loaded.SchemaVersion);
         Assert.Equal(string.Empty, loaded.Pages[0].Title);
         Assert.Empty(loaded.Pages[0].Tags);
+        File.Delete(path);
+    }
+
+    [Fact]
+    public async Task Save_WritesSchemaVersion()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"writingpad-version-{Guid.NewGuid():N}.json");
+        var store = new PageStore();
+        store.CreatePage("segment-a", DateTimeOffset.UtcNow);
+
+        await store.SaveAsync(path);
+        var json = await File.ReadAllTextAsync(path);
+
+        Assert.Contains("\"SchemaVersion\": 1", json);
+        File.Delete(path);
+    }
+
+    [Fact]
+    public async Task LoadAsync_RejectsNewerSchemaVersion()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"writingpad-future-{Guid.NewGuid():N}.json");
+        await File.WriteAllTextAsync(
+            path,
+            """
+            {
+              "SchemaVersion": 2,
+              "Pages": []
+            }
+            """);
+
+        await Assert.ThrowsAsync<InvalidDataException>(() => PageStore.LoadAsync(path));
         File.Delete(path);
     }
 
@@ -139,6 +172,8 @@ public sealed class PageStoreTests
         Assert.Null(store.FindPageForSegment("segment-c"));
     }
 }
+
+
 
 
 

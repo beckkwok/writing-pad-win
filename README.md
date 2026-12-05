@@ -16,7 +16,7 @@ than a production release.
 - Windows 10 1809+ / Windows 11
 - .NET 10
 - WinUI 3 + Win2D
-- 121 passing Core unit tests
+- 125 passing Core unit tests
 - Tested with a Bamboo Slate A4 (`COLUMBIA_CONSUMER` / `UG-CLR.sa`)
 - Enhancement work is tracked in [GitHub Issues](https://github.com/beckkwok/writing-pad-win/issues)
 
@@ -196,6 +196,7 @@ Real notes and raw captures are not committed to this repository.
 ## License
 
 MIT. See [`LICENSE`](LICENSE).
+
 
 
 
