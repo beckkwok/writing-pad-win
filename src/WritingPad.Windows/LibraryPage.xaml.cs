@@ -14,6 +14,7 @@ public sealed partial class LibraryPage : Page
     public ObservableCollection<PageCardItem> PageItems { get; } = [];
 
     private readonly List<PageCardItem> _allItems = [];
+    private PageIndex _pageIndex = PageIndex.Build([]);
 
     public LibraryPage()
     {
@@ -59,18 +60,20 @@ public sealed partial class LibraryPage : Page
             });
         }
 
+        _pageIndex = PageIndex.Build(_allItems.Select(item => item.Page));
         ApplyFilter();
     }
 
     private void ApplyFilter()
     {
         var query = SearchBox.Text.Trim();
+        var matchingIds = query.Length == 0
+            ? null
+            : _pageIndex.Search(query).Select(page => page.Id).ToHashSet(StringComparer.Ordinal);
         PageItems.Clear();
         foreach (var item in _allItems)
         {
-            var matchesTitle = item.Title.Contains(query, StringComparison.OrdinalIgnoreCase);
-            var matchesTag = item.Page.Tags.Any(tag => tag.Contains(query, StringComparison.OrdinalIgnoreCase));
-            if (query.Length == 0 || matchesTitle || matchesTag)
+            if (matchingIds is null || matchingIds.Contains(item.Page.Id))
             {
                 PageItems.Add(item);
             }
@@ -321,6 +324,7 @@ public sealed class PageCardItem
     public string Title { get; set; } = string.Empty;
     public string Detail { get; set; } = string.Empty;
 }
+
 
 
 
