@@ -28,10 +28,12 @@ public sealed partial class EditPagePage : Page
     private static readonly Color SelectedColor = Color.FromArgb(255, 198, 80, 24);
     private static readonly Color BorderColor = Color.FromArgb(255, 210, 210, 210);
     private static readonly Color SelectionColor = Color.FromArgb(180, 24, 72, 140);
+    private static readonly Color LassoColor = Color.FromArgb(255, 40, 160, 80);
 
     private readonly HashSet<int> _selected = [];
     private readonly Stack<List<EditableStroke>> _undo = [];
     private readonly Stack<List<EditableStroke>> _redo = [];
+    private readonly List<Point> _lassoPoints = [];
 
     private PageDefinition? _page;
     private List<EditableStroke> _strokes = [];
@@ -183,6 +185,18 @@ public sealed partial class EditPagePage : Page
             DrawStroke(session, _strokes[i], _selected.Contains(i), offsetX, offsetY, scale);
         }
 
+        if (_lassoPoints.Count >= 2)
+        {
+            for (var i = 1; i < _lassoPoints.Count; i++)
+            {
+                session.DrawLine(
+                    new Vector2((float)_lassoPoints[i - 1].X, (float)_lassoPoints[i - 1].Y),
+                    new Vector2((float)_lassoPoints[i].X, (float)_lassoPoints[i].Y),
+                    LassoColor,
+                    2.5f);
+            }
+        }
+
         if (_hasSelectionRect)
         {
             var left = (float)Math.Min(_dragStart.X, _dragCurrent.X);
@@ -241,8 +255,14 @@ public sealed partial class EditPagePage : Page
         _dragStart = e.GetCurrentPoint(Canvas).Position;
         _dragCurrent = _dragStart;
         _dragging = true;
-        _hasSelectionRect = true;
+        _hasSelectionRect = LassoButton.IsChecked != true;
         _selected.Clear();
+        _lassoPoints.Clear();
+        if (!_hasSelectionRect)
+        {
+            _lassoPoints.Add(_dragStart);
+        }
+
         Canvas.CapturePointer(e.Pointer);
         UpdateButtons();
         Canvas.Invalidate();
@@ -257,6 +277,11 @@ public sealed partial class EditPagePage : Page
         }
 
         _dragCurrent = e.GetCurrentPoint(Canvas).Position;
+        if (_lassoPoints.Count > 0)
+        {
+            _lassoPoints.Add(_dragCurrent);
+        }
+
         Canvas.Invalidate();
         e.Handled = true;
     }
@@ -271,27 +296,47 @@ public sealed partial class EditPagePage : Page
         _dragCurrent = e.GetCurrentPoint(Canvas).Position;
         _dragging = false;
         _hasSelectionRect = false;
-        Canvas.ReleasePointerCapture(e.Pointer);
+        var lassoPoints = _lassoPoints.ToList();
 
         var (scale, offsetX, offsetY) = GetTransform((float)Canvas.ActualWidth, (float)Canvas.ActualHeight);
-        var start = ScreenToNote(_dragStart, scale, offsetX, offsetY);
-        var end = ScreenToNote(_dragCurrent, scale, offsetX, offsetY);
-        var selection = Normalize(start, end);
-        var isClick = Math.Abs(_dragStart.X - _dragCurrent.X) < 4
-            && Math.Abs(_dragStart.Y - _dragCurrent.Y) < 4;
-        if (isClick)
+        if (LassoButton.IsChecked == true)
         {
-            selection = new Rect(selection.X - 500, selection.Y - 500, 1000, 1000);
-        }
-
-        for (var i = 0; i < _strokes.Count; i++)
-        {
-            if (Intersects(GetBounds(_strokes[i]), selection))
+            var polygon = lassoPoints
+                .Select(point => ScreenToNote(point, scale, offsetX, offsetY))
+                .Select(point => new SelectionPoint(point.X, point.Y))
+                .ToList();
+            foreach (var index in LassoSelection.SelectByPolygon(
+                         _strokes,
+                         polygon,
+                         point => new SelectionPoint(RawMaxY - point.Y, point.X)))
             {
-                _selected.Add(i);
+                _selected.Add(index);
+            }
+
+            _lassoPoints.Clear();
+        }
+        else
+        {
+            var start = ScreenToNote(_dragStart, scale, offsetX, offsetY);
+            var end = ScreenToNote(_dragCurrent, scale, offsetX, offsetY);
+            var selection = Normalize(start, end);
+            var isClick = Math.Abs(_dragStart.X - _dragCurrent.X) < 4
+                && Math.Abs(_dragStart.Y - _dragCurrent.Y) < 4;
+            if (isClick)
+            {
+                selection = new Rect(selection.X - 500, selection.Y - 500, 1000, 1000);
+            }
+
+            for (var i = 0; i < _strokes.Count; i++)
+            {
+                if (Intersects(GetBounds(_strokes[i]), selection))
+                {
+                    _selected.Add(i);
+                }
             }
         }
 
+        Canvas.ReleasePointerCapture(e.Pointer);
         UpdateButtons();
         UpdateInfo();
         Canvas.Invalidate();
@@ -302,6 +347,7 @@ public sealed partial class EditPagePage : Page
     {
         _dragging = false;
         _hasSelectionRect = false;
+        _lassoPoints.Clear();
         Canvas.Invalidate();
     }
 
@@ -381,4 +427,8 @@ public sealed partial class EditPagePage : Page
             "drag a rectangle to select; click to select nearby strokes";
     }
 }
+
+
+
+
 
