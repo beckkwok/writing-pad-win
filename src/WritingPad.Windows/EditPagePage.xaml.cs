@@ -28,6 +28,7 @@ public sealed partial class EditPagePage : Page
     private static readonly Color SelectedColor = Color.FromArgb(255, 198, 80, 24);
     private static readonly Color BorderColor = Color.FromArgb(255, 210, 210, 210);
     private static readonly Color SelectionColor = Color.FromArgb(180, 24, 72, 140);
+    private static readonly Color LassoColor = Color.FromArgb(255, 40, 160, 80);
 
     private readonly HashSet<int> _selected = [];
     private readonly Stack<List<EditableStroke>> _undo = [];
@@ -191,8 +192,8 @@ public sealed partial class EditPagePage : Page
                 session.DrawLine(
                     new Vector2((float)_lassoPoints[i - 1].X, (float)_lassoPoints[i - 1].Y),
                     new Vector2((float)_lassoPoints[i].X, (float)_lassoPoints[i].Y),
-                    InkColor,
-                    1.5f);
+                    LassoColor,
+                    2.5f);
             }
         }
 
@@ -295,12 +296,12 @@ public sealed partial class EditPagePage : Page
         _dragCurrent = e.GetCurrentPoint(Canvas).Position;
         _dragging = false;
         _hasSelectionRect = false;
-        Canvas.ReleasePointerCapture(e.Pointer);
+        var lassoPoints = _lassoPoints.ToList();
 
         var (scale, offsetX, offsetY) = GetTransform((float)Canvas.ActualWidth, (float)Canvas.ActualHeight);
         if (LassoButton.IsChecked == true)
         {
-            var polygon = _lassoPoints
+            var polygon = lassoPoints
                 .Select(point => ScreenToNote(point, scale, offsetX, offsetY))
                 .Select(point => new SelectionPoint(point.X, point.Y))
                 .ToList();
@@ -335,6 +336,7 @@ public sealed partial class EditPagePage : Page
             }
         }
 
+        Canvas.ReleasePointerCapture(e.Pointer);
         UpdateButtons();
         UpdateInfo();
         Canvas.Invalidate();
@@ -425,6 +427,8 @@ public sealed partial class EditPagePage : Page
             "drag a rectangle to select; click to select nearby strokes";
     }
 }
+
+
 
 
 

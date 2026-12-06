@@ -27,3 +27,4 @@ Add freeform lasso selection to page editing v1 without changing the page model.
 - Point-level editing.
 
 133 core tests pass.
+
