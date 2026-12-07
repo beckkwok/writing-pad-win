@@ -83,6 +83,29 @@
                 <ComboBoxItem Content="Created date" Tag="created" />
                 <ComboBoxItem Content="Title" Tag="title" />
             </ComboBox>
+            <ComboBox
+                x:Name="NotebookFilterBox"
+                Width="150"
+                SelectionChanged="NotebookFilter_SelectionChanged" />
+            <Button
+                x:Name="NewNotebookButton"
+                Click="NewNotebook_Click"
+                Content="New notebook" />
+            <Button
+                x:Name="RenameNotebookButton"
+                Click="RenameNotebook_Click"
+                Content="Rename notebook"
+                IsEnabled="False" />
+            <Button
+                x:Name="DeleteNotebookButton"
+                Click="DeleteNotebook_Click"
+                Content="Delete notebook"
+                IsEnabled="False" />
+            <Button
+                x:Name="MoveButton"
+                Click="Move_Click"
+                Content="Move to notebook"
+                IsEnabled="False" />
             <TextBlock
                 x:Name="InfoText"
                 VerticalAlignment="Center"
@@ -133,6 +156,7 @@
         </Grid>
     </Grid>
 </Page>
+
 
 
 

@@ -17,6 +17,10 @@ public sealed partial class LibraryPage : Page
     private readonly List<PageCardItem> _allItems = [];
     private PageIndex _pageIndex = PageIndex.Build([]);
     private string _sortMode = "updated";
+    private NotebookStore _notebooks = new();
+    private string _notebookFilter = "__all";
+    private string? _pendingNotebookFilter;
+    private bool _updatingNotebookFilter;
 
     public LibraryPage()
     {
@@ -31,6 +35,7 @@ public sealed partial class LibraryPage : Page
         PageItems.Clear();
         _allItems.Clear();
 
+        _notebooks = await NotebookStore.LoadAsync(PageCatalog.NotebooksPath);
         var catalog = await PageCatalog.LoadAsync();
         foreach (var page in catalog.Pages.OrderByDescending(page => page.UpdatedAt))
         {
@@ -64,6 +69,7 @@ public sealed partial class LibraryPage : Page
         }
 
         _pageIndex = PageIndex.Build(_allItems.Select(item => item.Page));
+        BuildNotebookFilter();
         ApplyFilter();
     }
 
@@ -74,6 +80,7 @@ public sealed partial class LibraryPage : Page
             ? null
             : _pageIndex.Search(query).Select(page => page.Id).ToHashSet(StringComparer.Ordinal);
         var filtered = _allItems
+            .Where(item => MatchesNotebook(item.Page.Id))
             .Where(item => matchingIds is null || matchingIds.Contains(item.Page.Id))
             .ToList();
         var sorted = _sortMode switch
@@ -93,6 +100,198 @@ public sealed partial class LibraryPage : Page
         EmptyText.Visibility = PageItems.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         PagesGrid.Visibility = PageItems.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
         UpdateSelectionButtons();
+    }
+
+    private bool MatchesNotebook(string pageId)
+    {
+        if (_notebookFilter == "__all")
+        {
+            return true;
+        }
+
+        var notebook = _notebooks.FindByPage(pageId);
+        return _notebookFilter == "__ungrouped"
+            ? notebook is null
+            : notebook?.Id == _notebookFilter;
+    }
+
+    private void BuildNotebookFilter()
+    {
+        _updatingNotebookFilter = true;
+        var selected = _pendingNotebookFilter ?? _notebookFilter;
+        NotebookFilterBox.Items.Clear();
+        NotebookFilterBox.Items.Add(new ComboBoxItem { Content = "All Pages", Tag = "__all" });
+        NotebookFilterBox.Items.Add(new ComboBoxItem { Content = "Ungrouped", Tag = "__ungrouped" });
+        foreach (var notebook in _notebooks.Notebooks.OrderBy(item => item.SortOrder))
+        {
+            NotebookFilterBox.Items.Add(new ComboBoxItem
+            {
+                Content = notebook.Title,
+                Tag = notebook.Id
+            });
+        }
+
+        var item = NotebookFilterBox.Items
+            .OfType<ComboBoxItem>()
+            .FirstOrDefault(candidate => Equals(candidate.Tag, selected))
+            ?? NotebookFilterBox.Items.OfType<ComboBoxItem>().First();
+        NotebookFilterBox.SelectedItem = item;
+        _notebookFilter = item.Tag?.ToString() ?? "__all";
+        _pendingNotebookFilter = null;
+        _updatingNotebookFilter = false;
+        UpdateNotebookButtons();
+    }
+
+    private void NotebookFilter_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_updatingNotebookFilter || NotebookFilterBox.SelectedItem is not ComboBoxItem item)
+        {
+            return;
+        }
+
+        _notebookFilter = item.Tag?.ToString() ?? "__all";
+        UpdateNotebookButtons();
+        ApplyFilter();
+    }
+
+    private void UpdateNotebookButtons()
+    {
+        var isSpecificNotebook = _notebookFilter != "__all"
+            && _notebookFilter != "__ungrouped";
+        RenameNotebookButton.IsEnabled = isSpecificNotebook;
+        DeleteNotebookButton.IsEnabled = isSpecificNotebook;
+    }
+
+    private async void NewNotebook_Click(object sender, RoutedEventArgs e)
+    {
+        var nameBox = new TextBox { PlaceholderText = "Notebook name" };
+        var dialog = new ContentDialog
+        {
+            Title = "New notebook",
+            Content = nameBox,
+            PrimaryButtonText = "Create",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Primary,
+            XamlRoot = XamlRoot
+        };
+
+        if (await dialog.ShowAsync() != ContentDialogResult.Primary)
+        {
+            return;
+        }
+
+        try
+        {
+            var notebook = _notebooks.Create(nameBox.Text, DateTimeOffset.UtcNow);
+            await _notebooks.SaveAsync(PageCatalog.NotebooksPath);
+            _pendingNotebookFilter = notebook.Id;
+            await LoadAsync();
+        }
+        catch (Exception exception)
+        {
+            InfoText.Text = exception.Message;
+        }
+    }
+
+    private async void RenameNotebook_Click(object sender, RoutedEventArgs e)
+    {
+        var notebook = _notebooks.Find(_notebookFilter);
+        if (notebook is null)
+        {
+            return;
+        }
+
+        var nameBox = new TextBox { Text = notebook.Title };
+        var dialog = new ContentDialog
+        {
+            Title = "Rename notebook",
+            Content = nameBox,
+            PrimaryButtonText = "Rename",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Primary,
+            XamlRoot = XamlRoot
+        };
+
+        if (await dialog.ShowAsync() != ContentDialogResult.Primary)
+        {
+            return;
+        }
+
+        try
+        {
+            _notebooks.Rename(notebook.Id, nameBox.Text, DateTimeOffset.UtcNow);
+            await _notebooks.SaveAsync(PageCatalog.NotebooksPath);
+            _pendingNotebookFilter = notebook.Id;
+            await LoadAsync();
+        }
+        catch (Exception exception)
+        {
+            InfoText.Text = exception.Message;
+        }
+    }
+
+    private async void DeleteNotebook_Click(object sender, RoutedEventArgs e)
+    {
+        var notebook = _notebooks.Find(_notebookFilter);
+        if (notebook is null)
+        {
+            return;
+        }
+
+        var dialog = new ContentDialog
+        {
+            Title = "Delete notebook?",
+            Content = $"Delete \"{notebook.Title}\"? Its pages will remain in the library as ungrouped.",
+            PrimaryButtonText = "Delete",
+            CloseButtonText = "Cancel",
+            XamlRoot = XamlRoot
+        };
+
+        if (await dialog.ShowAsync() != ContentDialogResult.Primary)
+        {
+            return;
+        }
+
+        _notebooks.Delete(notebook.Id);
+        await _notebooks.SaveAsync(PageCatalog.NotebooksPath);
+        _pendingNotebookFilter = "__all";
+        await LoadAsync();
+    }
+
+    private void Move_Click(object sender, RoutedEventArgs e)
+    {
+        var selected = PagesGrid.SelectedItems.OfType<PageCardItem>().ToList();
+        if (selected.Count == 0)
+        {
+            return;
+        }
+
+        var flyout = new MenuFlyout();
+        var ungrouped = new MenuFlyoutItem { Text = "Ungrouped", Tag = null };
+        ungrouped.Click += async (_, _) => await MoveSelectedAsync(selected, null);
+        flyout.Items.Add(ungrouped);
+        foreach (var notebook in _notebooks.Notebooks.OrderBy(item => item.SortOrder))
+        {
+            var item = new MenuFlyoutItem { Text = notebook.Title, Tag = notebook.Id };
+            item.Click += async (_, _) => await MoveSelectedAsync(selected, notebook.Id);
+            flyout.Items.Add(item);
+        }
+
+        flyout.ShowAt(MoveButton);
+    }
+
+    private async Task MoveSelectedAsync(
+        IReadOnlyList<PageCardItem> selected,
+        string? notebookId)
+    {
+        var now = DateTimeOffset.UtcNow;
+        foreach (var item in selected)
+        {
+            _notebooks.MovePage(item.Page.Id, notebookId, now);
+        }
+
+        await _notebooks.SaveAsync(PageCatalog.NotebooksPath);
+        await LoadAsync();
     }
 
     private void Search_TextChanged(object sender, TextChangedEventArgs e)
@@ -148,6 +347,7 @@ public sealed partial class LibraryPage : Page
         MergeButton.IsEnabled = count >= 2;
         DeleteButton.IsEnabled = count > 0;
         ExportButton.IsEnabled = count > 0;
+        MoveButton.IsEnabled = count > 0;
         SelectAllButton.IsEnabled = visibleCount > 0;
         SelectAllButton.Content = visibleCount > 0 && count >= visibleCount
             ? "Select none"
@@ -353,6 +553,9 @@ public sealed class PageCardItem
     public string Title { get; set; } = string.Empty;
     public string Detail { get; set; } = string.Empty;
 }
+
+
+
 
 
 
