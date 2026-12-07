@@ -1,0 +1,85 @@
+﻿using WritingPad.Core.Editing;
+using WritingPad.Core.Recorded;
+
+namespace WritingPad.Core.Tests.Editing;
+
+public sealed class EditablePageDocumentTests
+{
+    [Fact]
+    public void Factory_CreatesLayerPerSourcePage()
+    {
+        var first = Page(1);
+        var second = Page(2);
+
+        var document = EditablePageFactory.FromPages("page-1", [first, second]);
+
+        Assert.Equal(2, document.Layers.Count);
+        Assert.Equal(new[] { "Layer 1", "Layer 2" }, document.Layers.Select(layer => layer.Name));
+        Assert.All(document.Layers, layer => Assert.Single(layer.Strokes));
+    }
+
+    [Fact]
+    public void FlattenPoints_PreservesLayerOrder()
+    {
+        var document = EditablePageFactory.FromPages("page-1", [Page(1), Page(2)]);
+
+        var points = document.FlattenPoints().ToList();
+
+        Assert.Equal(new ushort[] { 1, 2, 2, 3 }, points.Select(point => point.X));
+    }
+
+    [Fact]
+    public async Task Store_RoundTripsDocument()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"writingpad-editable-{Guid.NewGuid():N}.json");
+        var document = EditablePageFactory.FromPages("page-1", [Page(1)]);
+
+        await EditablePageStore.SaveAsync(path, document);
+        var loaded = await EditablePageStore.LoadAsync(path);
+
+        Assert.NotNull(loaded);
+        Assert.Equal(1, loaded.SchemaVersion);
+        Assert.Equal("page-1", loaded.PageId);
+        Assert.Single(loaded.Layers);
+        File.Delete(path);
+    }
+
+    [Fact]
+    public async Task Store_MissingFileReturnsNull()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"writingpad-missing-{Guid.NewGuid():N}.json");
+
+        Assert.Null(await EditablePageStore.LoadAsync(path));
+    }
+
+    [Fact]
+    public async Task Store_RejectsNewerSchemaVersion()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"writingpad-future-{Guid.NewGuid():N}.json");
+        await File.WriteAllTextAsync(
+            path,
+            """
+            {
+              "SchemaVersion": 2,
+              "PageId": "page-1",
+              "Layers": []
+            }
+            """);
+
+        await Assert.ThrowsAsync<InvalidDataException>(() => EditablePageStore.LoadAsync(path));
+        File.Delete(path);
+    }
+
+    private static RecordedPage Page(ushort x)
+    {
+        var page = new RecordedPage { FileVersion = 0 };
+        page.Points.AddRange(
+        [
+            new RecordedPoint(x, 0, 1, RecordedPointPhase.Begin, 0),
+            new RecordedPoint((ushort)(x + 1), 0, 1, RecordedPointPhase.End, 1)
+        ]);
+        return page;
+    }
+}
+
+
