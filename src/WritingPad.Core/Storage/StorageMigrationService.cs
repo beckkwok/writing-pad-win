@@ -9,7 +9,10 @@ public sealed record StorageMigrationState(
     DateTimeOffset CompletedAt,
     string BackupPath,
     int PagesMigrated,
-    int LiveSegmentsMigrated);
+    int LiveSegmentsMigrated)
+{
+    public int NotebooksMigrated { get; init; }
+}
 
 public static class StorageMigrationService
 {
@@ -46,6 +49,15 @@ public static class StorageMigrationService
             pagesMigrated = store.Pages.Count;
         }
 
+        var notebooksMigrated = 0;
+        var notebooksPath = Path.Combine(source, "notebooks.json");
+        if (File.Exists(notebooksPath))
+        {
+            var notebooks = await NotebookStore.LoadAsync(notebooksPath);
+            await notebooks.SaveAsync(notebooksPath);
+            notebooksMigrated = notebooks.Notebooks.Count;
+        }
+
         var liveSegmentsMigrated = 0;
         var liveSegmentsDirectory = Path.Combine(source, "live-segments");
         if (Directory.Exists(liveSegmentsDirectory))
@@ -64,7 +76,10 @@ public static class StorageMigrationService
             DateTimeOffset.UtcNow,
             backup,
             pagesMigrated,
-            liveSegmentsMigrated);
+            liveSegmentsMigrated)
+        {
+            NotebooksMigrated = notebooksMigrated
+        };
         await File.WriteAllTextAsync(
             Path.Combine(source, MarkerFileName),
             JsonSerializer.Serialize(state, JsonOptions),
@@ -72,4 +87,5 @@ public static class StorageMigrationService
         return state;
     }
 }
+
 

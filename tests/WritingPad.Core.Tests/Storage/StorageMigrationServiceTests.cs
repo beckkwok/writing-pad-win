@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using WritingPad.Core.Live;
 using WritingPad.Core.Pages;
 using WritingPad.Core.Storage;
@@ -39,10 +39,28 @@ public sealed class StorageMigrationServiceTests
                 }
                 """);
             WriteFile(root, "raw-imports/a.bin", "raw");
+            WriteFile(
+                root,
+                "notebooks.json",
+                """
+                {
+                  "Notebooks": [
+                    {
+                      "Id": "notebook-1",
+                      "Title": "Work",
+                      "SortOrder": 0,
+                      "PageIds": [],
+                      "CreatedAt": "2026-12-03T00:00:00+00:00",
+                      "UpdatedAt": "2026-12-03T00:00:00+00:00"
+                    }
+                  ]
+                }
+                """);
 
             var result = await StorageMigrationService.MigrateAsync(root);
 
             Assert.Equal(StorageSchema.CurrentVersion, result.TargetSchemaVersion);
+            Assert.Equal(1, result.NotebooksMigrated);
             Assert.True(File.Exists(result.BackupPath));
             Assert.True(File.Exists(Path.Combine(root, StorageMigrationService.MarkerFileName)));
             Assert.Contains("\"SchemaVersion\": 1", await File.ReadAllTextAsync(Path.Combine(root, "pages.json")));
@@ -131,3 +149,4 @@ public sealed class StorageMigrationServiceTests
         File.WriteAllText(path, content);
     }
 }
+

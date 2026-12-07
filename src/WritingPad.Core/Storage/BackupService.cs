@@ -166,6 +166,7 @@ public static class BackupService
     {
         var files = new List<(string, string)>();
         AddFile("pages.json");
+        AddFile("notebooks.json");
         AddDirectory("raw-imports", "*.bin");
         AddDirectory("live-segments", "*.json");
         AddFile(Path.Combine("live", "last-session.json"));
@@ -225,4 +226,5 @@ public static class BackupService
         return Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
     }
 }
+
 

@@ -17,6 +17,7 @@ public sealed class BackupServiceTests
         try
         {
             WriteFile(source, "pages.json", "{\"Pages\":[]}");
+            WriteFile(source, "notebooks.json", "{\"Notebooks\":[]}");
             WriteFile(source, "raw-imports/a.bin", "binary-a");
             WriteFile(source, "live-segments/a.json", "{\"Points\":[]}");
             WriteFile(source, "live/last-session.json", "[]");
@@ -27,8 +28,8 @@ public sealed class BackupServiceTests
             var result = await BackupService.CreateAsync(source, backup, "test");
             var manifest = await BackupService.ReadManifestAsync(backup);
 
-            Assert.Equal(4, result.FileCount);
-            Assert.Equal(4, manifest.Files.Count);
+            Assert.Equal(5, result.FileCount);
+            Assert.Equal(5, manifest.Files.Count);
             Assert.DoesNotContain(manifest.Files, file => file.Path.Contains("cache/", StringComparison.Ordinal));
             Assert.DoesNotContain(manifest.Files, file => file.Path.Contains("exports/", StringComparison.Ordinal));
             Assert.DoesNotContain(manifest.Files, file => file.Path == "appid.hex");
@@ -36,6 +37,7 @@ public sealed class BackupServiceTests
             await BackupService.RestoreToStagingAsync(backup, staging);
 
             Assert.Equal("{\"Pages\":[]}", await File.ReadAllTextAsync(Path.Combine(staging, "pages.json")));
+            Assert.Equal("{\"Notebooks\":[]}", await File.ReadAllTextAsync(Path.Combine(staging, "notebooks.json")));
             Assert.Equal("binary-a", await File.ReadAllTextAsync(Path.Combine(staging, "raw-imports", "a.bin")));
             Assert.True(File.Exists(Path.Combine(staging, "live", "last-session.json")));
         }
@@ -166,4 +168,5 @@ public sealed class BackupServiceTests
         File.WriteAllText(path, content);
     }
 }
+
 
