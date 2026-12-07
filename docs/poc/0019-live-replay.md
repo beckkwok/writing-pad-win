@@ -37,6 +37,7 @@ Replay a saved page stroke by stroke without modifying the page.
   Play -> 3 / 23 strokes
   ```
 
-136 core tests pass.
+140 core tests pass.
+
 
 

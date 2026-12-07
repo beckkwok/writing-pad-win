@@ -26,5 +26,6 @@ Add freeform lasso selection to page editing v1 without changing the page model.
 - Eraser, layers, in-place save, cut/copy/paste, transforms.
 - Point-level editing.
 
-133 core tests pass.
+140 core tests pass.
+
 
