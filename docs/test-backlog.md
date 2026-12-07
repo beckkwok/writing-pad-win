@@ -15,7 +15,7 @@ separate enhancements.
 
 ## Current coverage
 
-- 130 passing Core unit tests.
+- 136 passing Core unit tests.
 - No coverage metric configured.
 - No automated BLE, WinUI, or rendering tests.
 
@@ -40,6 +40,8 @@ separate enhancements.
 | 0015 schema versioning | migration from unversioned data, future-version UX, backup/restore compatibility |
 | 0016 page index | persisted index, incremental rebuild, large-library performance |
 | 0017 backup/restore | UI file picker, replace/merge confirmation, atomic swap into live data, large backup performance |
+| 0019 live replay | recorded timestamp pacing, point-by-point animation, playback UI automation |
+| 0020 lasso selection | boundary-crossing strokes, lasso UI automation, large-stroke performance |
 
 ## Cross-cutting gaps
 
