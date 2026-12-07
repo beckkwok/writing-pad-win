@@ -1139,6 +1139,7 @@ The Windows rebuild is documented separately from this protocol reference.
 - POC 0018 storage migration: `docs/poc/0018-storage-migration.md`
 - POC 0019 live replay: `docs/poc/0019-live-replay.md`
 - POC 0020 lasso selection: `docs/poc/0020-lasso-selection.md`
+- POC 0021 library sorting: `docs/poc/0021-library-sorting.md`
 - POC 0022 double-click open: `docs/poc/0022-double-click-open.md`
 - Enhancements backlog: `docs/enhancements.md`
 - Test backlog: `docs/test-backlog.md`

@@ -75,6 +75,14 @@
                 Width="220"
                 PlaceholderText="Search title or tag"
                 TextChanged="Search_TextChanged" />
+            <ComboBox
+                x:Name="SortBox"
+                Width="145"
+                SelectionChanged="Sort_SelectionChanged">
+                <ComboBoxItem Content="Last updated" Tag="updated" />
+                <ComboBoxItem Content="Created date" Tag="created" />
+                <ComboBoxItem Content="Title" Tag="title" />
+            </ComboBox>
             <TextBlock
                 x:Name="InfoText"
                 VerticalAlignment="Center"
@@ -125,6 +133,7 @@
         </Grid>
     </Grid>
 </Page>
+
 
 
 

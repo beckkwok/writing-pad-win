@@ -43,6 +43,7 @@ separate enhancements.
 | 0018 storage migration | UI migration flow, parsed segment JSONL cache, large-data migration performance |
 | 0019 live replay | recorded timestamp pacing, point-by-point animation, playback UI automation |
 | 0020 lasso selection | boundary-crossing strokes, lasso UI automation, large-stroke performance |
+| 0021 library sorting | sort selector UI automation, filtered sorting, large-library performance |
 | 0022 double-click open | double-click UI automation, multi-selection behavior |
 
 ## Cross-cutting gaps

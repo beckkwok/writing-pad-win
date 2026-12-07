@@ -16,10 +16,12 @@ public sealed partial class LibraryPage : Page
 
     private readonly List<PageCardItem> _allItems = [];
     private PageIndex _pageIndex = PageIndex.Build([]);
+    private string _sortMode = "updated";
 
     public LibraryPage()
     {
         InitializeComponent();
+        SortBox.SelectedIndex = 0;
         Loaded += async (_, _) => await LoadAsync();
     }
 
@@ -71,13 +73,20 @@ public sealed partial class LibraryPage : Page
         var matchingIds = query.Length == 0
             ? null
             : _pageIndex.Search(query).Select(page => page.Id).ToHashSet(StringComparer.Ordinal);
-        PageItems.Clear();
-        foreach (var item in _allItems)
+        var filtered = _allItems
+            .Where(item => matchingIds is null || matchingIds.Contains(item.Page.Id))
+            .ToList();
+        var sorted = _sortMode switch
         {
-            if (matchingIds is null || matchingIds.Contains(item.Page.Id))
-            {
-                PageItems.Add(item);
-            }
+            "created" => filtered.OrderByDescending(item => item.Page.CreatedAt),
+            "title" => filtered.OrderBy(item => item.Title, StringComparer.OrdinalIgnoreCase),
+            _ => filtered.OrderByDescending(item => item.Page.UpdatedAt)
+        };
+
+        PageItems.Clear();
+        foreach (var item in sorted)
+        {
+            PageItems.Add(item);
         }
 
         InfoText.Text = $"{PageItems.Count} of {_allItems.Count} pages";
@@ -89,6 +98,15 @@ public sealed partial class LibraryPage : Page
     private void Search_TextChanged(object sender, TextChangedEventArgs e)
     {
         ApplyFilter();
+    }
+
+    private void Sort_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (SortBox.SelectedItem is ComboBoxItem item)
+        {
+            _sortMode = item.Tag?.ToString() ?? "updated";
+            ApplyFilter();
+        }
     }
 
     private async void Reload_Click(object sender, RoutedEventArgs e)
@@ -335,6 +353,7 @@ public sealed class PageCardItem
     public string Title { get; set; } = string.Empty;
     public string Detail { get; set; } = string.Empty;
 }
+
 
 
 
