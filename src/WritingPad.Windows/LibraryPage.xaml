@@ -16,76 +16,107 @@
 
         <StackPanel
             Padding="16"
-            Orientation="Horizontal"
             Spacing="8">
-            <Button
-                x:Name="OpenButton"
-                Click="Open_Click"
-                Content="Open"
-                IsEnabled="False" />
-            <Button
-                x:Name="DuplicateButton"
-                Click="Duplicate_Click"
-                Content="Duplicate"
-                IsEnabled="False" />
-            <Button
-                x:Name="MergeButton"
-                Click="Merge_Click"
-                Content="Merge"
-                IsEnabled="False" />
-            <Button
-                x:Name="DeleteButton"
-                Click="Delete_Click"
-                Content="Delete"
-                IsEnabled="False" />
-            <Button
-                x:Name="ExportButton"
-                Click="ExportSelected_Click"
-                Content="Export selected"
-                IsEnabled="False" />
-            <Button
-                x:Name="SelectAllButton"
-                Click="SelectAll_Click"
-                Content="Select all" />
-            <Button
-                Click="ReviewImport_Click"
-                Content="Review import" />
-            <Button
-                Click="LiveMode_Click"
-                Content="Live Mode" />
-            <Button
-                Click="Reload_Click"
-                Content="Reload" />
-            <TextBox
-                x:Name="SlateAddressBox"
-                Width="130"
-                Text="FC0194D94160"
-                PlaceholderText="Slate address" />
-            <Button
-                x:Name="SyncButton"
-                Click="Sync_Click"
-                Content="Sync" />
-            <ProgressRing
-                x:Name="SyncProgress"
-                Width="20"
-                Height="20"
-                IsActive="False" />
-            <TextBox
-                x:Name="SearchBox"
-                Width="220"
-                PlaceholderText="Search title or tag"
-                TextChanged="Search_TextChanged" />
-            <ComboBox
-                x:Name="SortBox"
-                Width="145"
-                SelectionChanged="Sort_SelectionChanged">
-                <ComboBoxItem Content="Last updated" Tag="updated" />
-                <ComboBoxItem Content="Created date" Tag="created" />
-                <ComboBoxItem Content="Title" Tag="title" />
-            </ComboBox>
+            <StackPanel
+                Orientation="Horizontal"
+                Spacing="8">
+                <Button
+                    x:Name="OpenButton"
+                    Click="Open_Click"
+                    Content="Open"
+                    IsEnabled="False" />
+                <Button
+                    x:Name="DuplicateButton"
+                    Click="Duplicate_Click"
+                    Content="Duplicate"
+                    IsEnabled="False" />
+                <Button
+                    x:Name="MergeButton"
+                    Click="Merge_Click"
+                    Content="Merge"
+                    IsEnabled="False" />
+                <Button
+                    x:Name="DeleteButton"
+                    Click="Delete_Click"
+                    Content="Delete"
+                    IsEnabled="False" />
+                <Button
+                    x:Name="ExportButton"
+                    Click="ExportSelected_Click"
+                    Content="Export selected"
+                    IsEnabled="False" />
+                <Button
+                    x:Name="MoveButton"
+                    Click="Move_Click"
+                    Content="Move to notebook"
+                    IsEnabled="False" />
+                <Button
+                    x:Name="SelectAllButton"
+                    Click="SelectAll_Click"
+                    Content="Select all" />
+                <Button
+                    Click="ReviewImport_Click"
+                    Content="Review import" />
+                <Button
+                    Click="LiveMode_Click"
+                    Content="Live Mode" />
+            </StackPanel>
+
+            <StackPanel
+                Orientation="Horizontal"
+                Spacing="8">
+                <Button
+                    Click="Reload_Click"
+                    Content="Reload" />
+                <TextBox
+                    x:Name="SlateAddressBox"
+                    Width="130"
+                    Text="FC0194D94160"
+                    PlaceholderText="Slate address" />
+                <Button
+                    x:Name="SyncButton"
+                    Click="Sync_Click"
+                    Content="Sync" />
+                <ProgressRing
+                    x:Name="SyncProgress"
+                    Width="20"
+                    Height="20"
+                    IsActive="False" />
+                <TextBox
+                    x:Name="SearchBox"
+                    Width="220"
+                    PlaceholderText="Search title or tag"
+                    TextChanged="Search_TextChanged" />
+                <ComboBox
+                    x:Name="SortBox"
+                    Width="145"
+                    SelectionChanged="Sort_SelectionChanged">
+                    <ComboBoxItem Content="Last updated" Tag="updated" />
+                    <ComboBoxItem Content="Created date" Tag="created" />
+                    <ComboBoxItem Content="Title" Tag="title" />
+                </ComboBox>
+                <ComboBox
+                    x:Name="NotebookFilterBox"
+                    Width="150"
+                    SelectionChanged="NotebookFilter_SelectionChanged" />
+                <Button
+                    x:Name="NewNotebookButton"
+                    Click="NewNotebook_Click"
+                    Content="New notebook" />
+                <Button
+                    x:Name="RenameNotebookButton"
+                    Click="RenameNotebook_Click"
+                    Content="Rename notebook"
+                    IsEnabled="False" />
+                <Button
+                    x:Name="DeleteNotebookButton"
+                    Click="DeleteNotebook_Click"
+                    Content="Delete notebook"
+                    IsEnabled="False" />
+            </StackPanel>
+
             <TextBlock
                 x:Name="InfoText"
-                VerticalAlignment="Center"
                 Text="Loading pages..." />
         </StackPanel>
 
@@ -133,6 +164,8 @@
         </Grid>
     </Grid>
 </Page>
+
+
 
 
 
