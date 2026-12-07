@@ -16,6 +16,7 @@ Related: issues #4, #49, #50, ADR-0012
 - Move selected pages to a notebook or ungrouped.
 - Page membership persists in `notebooks.json`.
 - Existing search and sorting apply within the current notebook filter.
+- Toolbar is split into two rows to keep notebooks usable while layout redesign is tracked separately.
 
 ## Not included
 
@@ -25,3 +26,4 @@ Related: issues #4, #49, #50, ADR-0012
 - manual page ordering inside notebooks
 
 147 core tests pass.
+
