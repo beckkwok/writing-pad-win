@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using WritingPad.Core.Recorded;
 using WritingPad.Core.Storage;
 
@@ -46,3 +46,4 @@ public static class LiveSegmentSerializer
         return segment;
     }
 }
+
