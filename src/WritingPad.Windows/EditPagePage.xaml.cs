@@ -233,7 +233,7 @@ public sealed partial class EditPagePage : Page
                 if (drawing && previous.HasValue)
                 {
                     var pressure = Math.Clamp((point.Pressure - 334f) / (2047f - 334f), 0f, 1f);
-                    var thickness = 1.5f + (pressure * 4f) + (selected ? 1.5f : 0f);
+                    var thickness = 0.75f + (pressure * 1.5f) + (selected ? 1f : 0f);
                     session.DrawLine(
                         previous.Value,
                         mapped,
@@ -427,6 +427,7 @@ public sealed partial class EditPagePage : Page
             "drag a rectangle to select; click to select nearby strokes";
     }
 }
+
 
 
 
