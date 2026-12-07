@@ -99,6 +99,29 @@ public sealed class PageStore
         return copy;
     }
 
+    public PageDefinition? ReplaceSegments(
+        string pageId,
+        IEnumerable<string> segmentIds,
+        DateTimeOffset now)
+    {
+        var index = Pages.FindIndex(page => page.Id == pageId);
+        if (index < 0)
+        {
+            return null;
+        }
+
+        var updated = Pages[index] with
+        {
+            SegmentIds = segmentIds
+                .Where(id => !string.IsNullOrWhiteSpace(id))
+                .Distinct(StringComparer.Ordinal)
+                .ToList(),
+            UpdatedAt = now
+        };
+        Pages[index] = updated;
+        return updated;
+    }
+
     public PageDefinition MergePages(IEnumerable<PageDefinition> pages, DateTimeOffset now)
     {
         var sources = pages.ToList();
