@@ -15,7 +15,7 @@ separate enhancements.
 
 ## Current coverage
 
-- 140 passing Core unit tests.
+- 147 passing Core unit tests.
 - No coverage metric configured.
 - No automated BLE, WinUI, or rendering tests.
 
@@ -45,6 +45,7 @@ separate enhancements.
 | 0020 lasso selection | boundary-crossing strokes, lasso UI automation, large-stroke performance |
 | 0021 library sorting | sort selector UI automation, filtered sorting, large-library performance |
 | 0022 double-click open | double-click UI automation, multi-selection behavior |
+| 0023 notebook model | notebook UI, migration/backup, concurrent page moves, manual page order |
 
 ## Cross-cutting gaps
 
