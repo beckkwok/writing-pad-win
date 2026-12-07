@@ -24,9 +24,11 @@ ADRs record decisions that shape the rebuild. They are not a PR log.
 | 0009 | Live mode real-time streaming | Accepted |
 | 0010 | Live-session load result codes and error logging | Accepted |
 | 0011 | File-based JSON/JSONL storage; SQLite deferred | Accepted |
+| 0012 | Notebook MVP is single-level | Accepted |
 
 ## Template
 
 Copy `template.md` to the next number.
+
 
 
