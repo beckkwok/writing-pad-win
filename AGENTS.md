@@ -1145,6 +1145,7 @@ The Windows rebuild is documented separately from this protocol reference.
 - POC 0024 notebook library UI: `docs/poc/0024-notebook-library-ui.md`
 - POC 0025 notebook backup: `docs/poc/0025-notebook-backup.md`
 - POC 0026 editable page model: `docs/poc/0026-editable-page-model.md`
+- POC 0027 in-place save: `docs/poc/0027-in-place-save.md`
 - Enhancements backlog: `docs/enhancements.md`
 - Test backlog: `docs/test-backlog.md`
 - Development setup: `docs/dev-setup.md`
@@ -1174,6 +1175,7 @@ Before fixing a regression:
 5. Mark the entry `verified` only after the test passes.
 
 Do not record secrets, tokens, note content, or personal data in SIM entries.
+
 
 
 

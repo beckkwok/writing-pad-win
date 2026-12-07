@@ -15,7 +15,7 @@ separate enhancements.
 
 ## Current coverage
 
-- 152 passing Core unit tests.
+- 154 passing Core unit tests.
 - No coverage metric configured.
 - No automated BLE, WinUI, or rendering tests.
 
@@ -49,6 +49,7 @@ separate enhancements.
 | 0024 notebook library UI | create/rename/delete/filter/move UI automation, notebook-aware search/sort |
 | 0025 notebook backup | old backup compatibility, large notebook bundles, restore confirmation UI |
 | 0026 editable page model | editor integration, in-place save, layer UI, migration/backup |
+| 0027 in-place save | editor save UI, failed-save recovery, editable backup/migration |
 
 ## Cross-cutting gaps
 
@@ -101,6 +102,7 @@ separate enhancements.
 3. Add golden-file tests for recorded and live decoders.
 4. Add UI automation smoke tests for main navigation and page actions.
 5. Keep a manual hardware test checklist for BLE pairing, download, and live mode.
+
 
 
 
