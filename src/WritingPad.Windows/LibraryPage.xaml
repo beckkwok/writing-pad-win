@@ -85,6 +85,7 @@
             <GridView
                 x:Name="PagesGrid"
                 ItemsSource="{x:Bind PageItems}"
+                DoubleTapped="PagesGrid_DoubleTapped"
                 SelectionChanged="PagesGrid_SelectionChanged"
                 SelectionMode="Multiple">
                 <GridView.ItemTemplate>
@@ -124,6 +125,7 @@
         </Grid>
     </Grid>
 </Page>
+
 
 
 

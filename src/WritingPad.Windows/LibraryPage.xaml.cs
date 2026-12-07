@@ -2,6 +2,7 @@
 using System.Globalization;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Microsoft.UI.Xaml.Navigation;
 using WritingPad.Core.Connectivity;
@@ -108,6 +109,16 @@ public sealed partial class LibraryPage : Page
     private void PagesGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         UpdateSelectionButtons();
+    }
+
+    private void PagesGrid_DoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
+    {
+        if (PagesGrid.SelectedItems.Count == 1
+            && PagesGrid.SelectedItems[0] is PageCardItem item)
+        {
+            e.Handled = true;
+            Frame.Navigate(typeof(PagePreviewPage), item.Page.Id);
+        }
     }
 
     private void UpdateSelectionButtons()
@@ -324,6 +335,7 @@ public sealed class PageCardItem
     public string Title { get; set; } = string.Empty;
     public string Detail { get; set; } = string.Empty;
 }
+
 
 
 
