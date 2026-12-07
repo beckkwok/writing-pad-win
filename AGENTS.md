@@ -1136,6 +1136,7 @@ The Windows rebuild is documented separately from this protocol reference.
 - POC 0015 schema versioning: `docs/poc/0015-schema-versioning.md`
 - POC 0016 page index: `docs/poc/0016-page-index.md`
 - POC 0017 backup/restore: `docs/poc/0017-backup-restore.md`
+- POC 0019 live replay: `docs/poc/0019-live-replay.md`
 - POC 0020 lasso selection: `docs/poc/0020-lasso-selection.md`
 - Enhancements backlog: `docs/enhancements.md`
 - Test backlog: `docs/test-backlog.md`
@@ -1166,6 +1167,7 @@ Before fixing a regression:
 5. Mark the entry `verified` only after the test passes.
 
 Do not record secrets, tokens, note content, or personal data in SIM entries.
+
 
 
 

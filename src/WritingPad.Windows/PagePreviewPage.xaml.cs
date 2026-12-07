@@ -85,6 +85,14 @@ public sealed partial class PagePreviewPage : Page
         }
     }
 
+    private void Replay_Click(object sender, RoutedEventArgs e)
+    {
+        if (_pageId is not null)
+        {
+            Frame.Navigate(typeof(ReplayPage), _pageId);
+        }
+    }
+
     private async void Export_Click(object sender, RoutedEventArgs e)
     {
         if (!CanExport())
@@ -160,6 +168,7 @@ public sealed partial class PagePreviewPage : Page
             _segments);
     }
 }
+
 
 
 
