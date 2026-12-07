@@ -18,6 +18,8 @@ internal sealed class PageCatalog
 
     public static string PagesPath { get; } = Path.Combine(RootDirectory, "pages.json");
 
+    public static string NotebooksPath { get; } = Path.Combine(RootDirectory, "notebooks.json");
+
     public static string ExportsDirectory { get; } = Path.Combine(RootDirectory, "exports");
 
     public static string ThumbnailsDirectory { get; } = Path.Combine(RootDirectory, "cache", "page-thumbs");

@@ -46,6 +46,7 @@ separate enhancements.
 | 0021 library sorting | sort selector UI automation, filtered sorting, large-library performance |
 | 0022 double-click open | double-click UI automation, multi-selection behavior |
 | 0023 notebook model | notebook UI, migration/backup, concurrent page moves, manual page order |
+| 0024 notebook library UI | create/rename/delete/filter/move UI automation, notebook-aware search/sort |
 | 0025 notebook backup | old backup compatibility, large notebook bundles, restore confirmation UI |
 
 ## Cross-cutting gaps
