@@ -15,7 +15,7 @@ separate enhancements.
 
 ## Current coverage
 
-- 134 passing Core unit tests.
+- 140 passing Core unit tests.
 - No coverage metric configured.
 - No automated BLE, WinUI, or rendering tests.
 
@@ -41,6 +41,8 @@ separate enhancements.
 | 0016 page index | persisted index, incremental rebuild, large-library performance |
 | 0017 backup/restore | UI file picker, replace/merge confirmation, atomic swap into live data, large backup performance |
 | 0018 storage migration | UI migration flow, parsed segment JSONL cache, large-data migration performance |
+| 0019 live replay | recorded timestamp pacing, point-by-point animation, playback UI automation |
+| 0020 lasso selection | boundary-crossing strokes, lasso UI automation, large-stroke performance |
 
 ## Cross-cutting gaps
 
@@ -93,6 +95,8 @@ separate enhancements.
 3. Add golden-file tests for recorded and live decoders.
 4. Add UI automation smoke tests for main navigation and page actions.
 5. Keep a manual hardware test checklist for BLE pairing, download, and live mode.
+
+
 
 
 

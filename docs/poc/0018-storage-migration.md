@@ -1,4 +1,4 @@
-# POC 0018: Storage migration phase 1
+﻿# POC 0018: Storage migration phase 1
 
 Status: Partially implemented (POC)  
 Date: 2026-12-04  
@@ -54,4 +54,5 @@ Target:
 - missing root is rejected
 - corrupt live segment leaves a backup and no completion marker
 
-134 core tests pass.
+140 core tests pass.
+

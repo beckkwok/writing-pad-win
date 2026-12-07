@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8" ?>
+﻿<?xml version="1.0" encoding="utf-8" ?>
 <Page
     x:Class="WritingPad_Windows.EditPagePage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
@@ -32,6 +32,9 @@
                 Click="Redo_Click"
                 Content="Redo"
                 IsEnabled="False" />
+            <ToggleButton
+                x:Name="LassoButton"
+                Content="Lasso" />
             <Button
                 x:Name="DeleteButton"
                 Click="Delete_Click"
@@ -44,7 +47,7 @@
             <TextBlock
                 x:Name="InfoText"
                 VerticalAlignment="Center"
-                Text="Drag a rectangle to select strokes." />
+                Text="Drag a rectangle, or enable Lasso, to select strokes." />
         </StackPanel>
 
         <Border
@@ -62,3 +65,5 @@
         </Border>
     </Grid>
 </Page>
+
+
