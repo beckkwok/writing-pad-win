@@ -65,6 +65,48 @@ public sealed class EditablePageInPlaceSaverTests
                     Path.Combine(root, "editable"),
                     Path.Combine(root, "pages.json"),
                     DateTimeOffset.UtcNow));
+
+            Assert.False(Directory.Exists(Path.Combine(root, "segments")));
+            Assert.False(Directory.Exists(Path.Combine(root, "editable")));
+            Assert.False(File.Exists(Path.Combine(root, "pages.json")));
+        }
+        finally
+        {
+            if (Directory.Exists(root))
+            {
+                Directory.Delete(root, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task SaveAsync_UsesPageScopedSegmentIds()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"writingpad-inplace-{Guid.NewGuid():N}");
+        try
+        {
+            var store = new PageStore();
+            var first = store.CreatePage("old-a", DateTimeOffset.UtcNow);
+            var second = store.CreatePage("old-b", DateTimeOffset.UtcNow);
+            var firstDocument = EditablePageFactory.FromPages(first.Id, [CreateRecordedPage()]);
+            var secondDocument = EditablePageFactory.FromPages(second.Id, [CreateRecordedPage()]);
+
+            var savedFirst = await EditablePageInPlaceSaver.SaveAsync(
+                firstDocument,
+                store,
+                Path.Combine(root, "segments"),
+                Path.Combine(root, "editable"),
+                Path.Combine(root, "pages.json"),
+                DateTimeOffset.UtcNow);
+            var savedSecond = await EditablePageInPlaceSaver.SaveAsync(
+                secondDocument,
+                store,
+                Path.Combine(root, "segments"),
+                Path.Combine(root, "editable"),
+                Path.Combine(root, "pages.json"),
+                DateTimeOffset.UtcNow);
+
+            Assert.NotEqual(savedFirst.SegmentIds[0], savedSecond.SegmentIds[0]);
         }
         finally
         {
@@ -86,4 +128,5 @@ public sealed class EditablePageInPlaceSaverTests
         return page;
     }
 }
+
 

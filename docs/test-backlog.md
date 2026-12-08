@@ -15,7 +15,7 @@ separate enhancements.
 
 ## Current coverage
 
-- 154 passing Core unit tests.
+- 155 passing Core unit tests.
 - No coverage metric configured.
 - No automated BLE, WinUI, or rendering tests.
 
