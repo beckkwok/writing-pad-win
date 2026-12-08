@@ -500,13 +500,14 @@ public sealed partial class EditPagePage : Page
         float offsetX,
         float offsetY,
         float scale,
-        Vector2 screenOffset)
+        Vector2 screenOffset,
+        Func<RecordedPoint, RecordedPoint>? previewTransform = null)
     {
         Vector2? previous = null;
         var drawing = false;
         foreach (var point in stroke.Points)
         {
-            var mapped = Map(point, offsetX, offsetY, scale) + screenOffset;
+            var mapped = Map(previewTransform?.Invoke(point) ?? point, offsetX, offsetY, scale) + screenOffset;
             if (point.Phase == RecordedPointPhase.Begin)
             {
                 previous = mapped;
@@ -1006,6 +1007,30 @@ public sealed partial class EditPagePage : Page
         Canvas.Invalidate();
     }
 
+    private (double Factor, double Angle) GetPreviewTransform(
+        float scale,
+        float offsetX,
+        float offsetY)
+    {
+        if (!_scalingSelection && !_rotatingSelection)
+        {
+            return (1, 0);
+        }
+
+        var currentPoint = ScreenToNote(_dragCurrent, scale, offsetX, offsetY);
+        var currentNote = new SelectionPoint(currentPoint.X, currentPoint.Y);
+        if (_scalingSelection)
+        {
+            var factor = Distance(currentNote, _transformCenter) / _transformStartDistance;
+            return (Math.Max(0.01, factor), 0);
+        }
+
+        var angle = Math.Atan2(
+            currentNote.Y - _transformCenter.Y,
+            currentNote.X - _transformCenter.X) - _transformStartAngle;
+        return (1, angle);
+    }
+
     private static SelectionPoint ToNote(RecordedPoint point)
     {
         return new SelectionPoint(RawMaxY - point.Y, point.X);
@@ -1074,6 +1099,7 @@ public sealed class LayerListItem
 
     public override string ToString() => DisplayName;
 }
+
 
 
 
