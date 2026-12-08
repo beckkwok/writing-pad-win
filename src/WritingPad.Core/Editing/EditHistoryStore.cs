@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using WritingPad.Core.Storage;
 
 namespace WritingPad.Core.Editing;
@@ -45,6 +45,14 @@ public static class EditHistoryStore
         return history;
     }
 
+    public static void Delete(string path)
+    {
+        if (File.Exists(path))
+        {
+            File.Delete(path);
+        }
+    }
+
     public static async Task SaveAsync(string path, EditHistoryDocument history)
     {
         var directory = Path.GetDirectoryName(path);
@@ -75,3 +83,4 @@ public static class EditHistoryStore
         }
     }
 }
+

@@ -11,13 +11,16 @@ Related: issue #46, #7
   - delete selected strokes
   - paste with new stroke IDs
   - transform selected points
-- Editor selection sidebar:
+- Editor selection actions:
   - Cut / Copy / Paste
-  - move left/right/up/down
-  - scale down/up
-  - rotate left/right
+  - drag inside selection to move
+  - bottom-right square handle to scale
+  - top circle handle to rotate
+- Selection stays active after move/scale/rotate.
+- Lasso exits after making a selection.
 - Operations are undoable.
 - Transform preserves pressure, phase, and timestamps; coordinates are clamped to the note bounds.
+- Paste offsets strokes slightly and reports the count.
 
 ## Test
 
@@ -27,7 +30,6 @@ Related: issue #46, #7
 
 ## Not included
 
-- drag-to-move selection
-- transform handles
+- cross-page clipboard
 - undo persistence across restarts
 - point-level editing

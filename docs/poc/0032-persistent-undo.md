@@ -14,7 +14,9 @@ Related: issue #47, #7
 - Editor:
   - loads history when opening a page
   - saves history after document-changing operations and on unload
-  - keeps undo/redo bounded by the in-memory stacks
+  - caps undo/redo history at 50 snapshots
+- validates history page ID on load
+- can clear history from the editor and deletes the history file
 - Stored under:
   ```text
   %LOCALAPPDATA%\WritingPad\edit-history\<pageId>.json
@@ -28,6 +30,7 @@ Related: issue #47, #7
 
 ## Not included
 
-- history compaction
+- automatic history compaction beyond the 50-snapshot cap
 - per-operation labels
 - point-level editing
+
