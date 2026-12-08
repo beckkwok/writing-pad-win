@@ -740,7 +740,7 @@ public sealed partial class EditPagePage : Page
                     _transformCenter) / _transformStartDistance;
                 if (factor > 0.01)
                 {
-                    TransformSelection((point, center) => ScalePoint(point, center, factor));
+                    TransformSelection((point, center) => ScalePoint(point, center, factor), _transformCenter);
                 }
             }
             else if (wasRotating)
@@ -748,7 +748,7 @@ public sealed partial class EditPagePage : Page
                 var angle = Math.Atan2(
                     currentNote.Y - _transformCenter.Y,
                     currentNote.X - _transformCenter.X) - _transformStartAngle;
-                TransformSelection((point, center) => Rotate(point, center, angle));
+                TransformSelection((point, center) => Rotate(point, center, angle), _transformCenter);
             }
 
             e.Handled = true;
@@ -882,6 +882,8 @@ public sealed partial class EditPagePage : Page
         _dragging = false;
         _erasing = false;
         _movingSelection = false;
+        _scalingSelection = false;
+        _rotatingSelection = false;
         _hasSelectionRect = false;
         _lassoPoints.Clear();
         _eraserPoints.Clear();
@@ -1012,7 +1014,13 @@ public sealed partial class EditPagePage : Page
             return;
         }
 
-        _strokeClipboard = SelectionOperations.Copy(_document, SelectedStrokeIds());
+        var ids = SelectedStrokeIds();
+        if (ids.Count == 0)
+        {
+            return;
+        }
+
+        _strokeClipboard = SelectionOperations.Copy(_document, ids);
         InfoText.Text = $"Copied {_strokeClipboard.Count} stroke(s).";
         UpdateButtons();
     }
@@ -1057,16 +1065,9 @@ public sealed partial class EditPagePage : Page
         Canvas.Invalidate();
     }
 
-    private void NudgeLeft_Click(object sender, RoutedEventArgs e) => TransformSelection((point, _) => new(point.X - 500, point.Y));
-    private void NudgeRight_Click(object sender, RoutedEventArgs e) => TransformSelection((point, _) => new(point.X + 500, point.Y));
-    private void NudgeUp_Click(object sender, RoutedEventArgs e) => TransformSelection((point, _) => new(point.X, point.Y - 500));
-    private void NudgeDown_Click(object sender, RoutedEventArgs e) => TransformSelection((point, _) => new(point.X, point.Y + 500));
-    private void ScaleDown_Click(object sender, RoutedEventArgs e) => TransformSelection((point, center) => ScalePoint(point, center, 0.9));
-    private void ScaleUp_Click(object sender, RoutedEventArgs e) => TransformSelection((point, center) => ScalePoint(point, center, 1.1));
-    private void RotateLeft_Click(object sender, RoutedEventArgs e) => TransformSelection((point, center) => Rotate(point, center, -Math.PI / 12));
-    private void RotateRight_Click(object sender, RoutedEventArgs e) => TransformSelection((point, center) => Rotate(point, center, Math.PI / 12));
-
-    private void TransformSelection(Func<SelectionPoint, SelectionPoint, SelectionPoint> transform)
+    private void TransformSelection(
+        Func<SelectionPoint, SelectionPoint, SelectionPoint> transform,
+        SelectionPoint? centerOverride = null)
     {
         if (_document is null || _selected.Count == 0 || !BeginLayerEdit())
         {
@@ -1079,7 +1080,7 @@ public sealed partial class EditPagePage : Page
             .SelectMany(item => item.Stroke.Points)
             .Select(ToNote)
             .ToList();
-        var center = new SelectionPoint(
+        var center = centerOverride ?? new SelectionPoint(
             notePoints.Average(point => point.X),
             notePoints.Average(point => point.Y));
 
@@ -1182,6 +1183,8 @@ public sealed class LayerListItem
 
     public override string ToString() => DisplayName;
 }
+
+
 
 
 
