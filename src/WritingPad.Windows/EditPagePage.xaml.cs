@@ -41,6 +41,7 @@ public sealed partial class EditPagePage : Page
     private PageDefinition? _page;
     private EditablePageDocument? _document;
     private EditableLayerRecord? _layerClipboard;
+    private List<EditableStrokeRecord>? _strokeClipboard;
     private string? _selectedLayerId;
     private List<EditableStroke> _strokes = [];
     private bool _dragging;
@@ -731,12 +732,153 @@ public sealed partial class EditPagePage : Page
             && a.Y + a.Height > b.Y;
     }
 
+    private IReadOnlyList<string> SelectedStrokeIds()
+    {
+        return _selected
+            .Where(index => index >= 0 && index < _strokeRefs.Count)
+            .Select(index => _strokeRefs[index].Stroke.Id)
+            .ToList();
+    }
+
+    private void CopySelection_Click(object sender, RoutedEventArgs e)
+    {
+        if (_document is null)
+        {
+            return;
+        }
+
+        _strokeClipboard = SelectionOperations.Copy(_document, SelectedStrokeIds());
+        InfoText.Text = $"Copied {_strokeClipboard.Count} stroke(s).";
+        UpdateButtons();
+    }
+
+    private void CutSelection_Click(object sender, RoutedEventArgs e)
+    {
+        if (_document is null || !BeginLayerEdit())
+        {
+            return;
+        }
+
+        var ids = SelectedStrokeIds();
+        _strokeClipboard = SelectionOperations.Copy(_document, ids);
+        SelectionOperations.Delete(_document, ids);
+        RebuildStrokes();
+        RefreshLayerList();
+        UpdateButtons();
+        UpdateInfo();
+        Canvas.Invalidate();
+    }
+
+    private void PasteSelection_Click(object sender, RoutedEventArgs e)
+    {
+        if (_document is null || _strokeClipboard is null || !BeginLayerEdit())
+        {
+            return;
+        }
+
+        var layerId = _selectedLayerId
+            ?? _document.Layers.OrderBy(layer => layer.SortOrder).FirstOrDefault()?.Id;
+        if (layerId is null)
+        {
+            _undo.Pop();
+            return;
+        }
+
+        SelectionOperations.Paste(_document, layerId, _strokeClipboard);
+        RebuildStrokes();
+        RefreshLayerList(layerId);
+        UpdateButtons();
+        UpdateInfo();
+        Canvas.Invalidate();
+    }
+
+    private void NudgeLeft_Click(object sender, RoutedEventArgs e) => TransformSelection((point, _) => new(point.X - 500, point.Y));
+    private void NudgeRight_Click(object sender, RoutedEventArgs e) => TransformSelection((point, _) => new(point.X + 500, point.Y));
+    private void NudgeUp_Click(object sender, RoutedEventArgs e) => TransformSelection((point, _) => new(point.X, point.Y - 500));
+    private void NudgeDown_Click(object sender, RoutedEventArgs e) => TransformSelection((point, _) => new(point.X, point.Y + 500));
+    private void ScaleDown_Click(object sender, RoutedEventArgs e) => TransformSelection((point, center) => ScalePoint(point, center, 0.9));
+    private void ScaleUp_Click(object sender, RoutedEventArgs e) => TransformSelection((point, center) => ScalePoint(point, center, 1.1));
+    private void RotateLeft_Click(object sender, RoutedEventArgs e) => TransformSelection((point, center) => Rotate(point, center, -Math.PI / 12));
+    private void RotateRight_Click(object sender, RoutedEventArgs e) => TransformSelection((point, center) => Rotate(point, center, Math.PI / 12));
+
+    private void TransformSelection(Func<SelectionPoint, SelectionPoint, SelectionPoint> transform)
+    {
+        if (_document is null || _selected.Count == 0 || !BeginLayerEdit())
+        {
+            return;
+        }
+
+        var ids = SelectedStrokeIds();
+        var notePoints = _strokeRefs
+            .Where((_, index) => _selected.Contains(index))
+            .SelectMany(item => item.Stroke.Points)
+            .Select(ToNote)
+            .ToList();
+        var center = new SelectionPoint(
+            notePoints.Average(point => point.X),
+            notePoints.Average(point => point.Y));
+
+        SelectionOperations.Transform(
+            _document,
+            ids,
+            point => FromNote(point, transform(ToNote(point), center)));
+        RebuildStrokes();
+        RefreshLayerList();
+        UpdateButtons();
+        UpdateInfo();
+        Canvas.Invalidate();
+    }
+
+    private static SelectionPoint ToNote(RecordedPoint point)
+    {
+        return new SelectionPoint(RawMaxY - point.Y, point.X);
+    }
+
+    private static RecordedPoint FromNote(RecordedPoint original, SelectionPoint point)
+    {
+        return original with
+        {
+            X = (ushort)Math.Clamp(point.Y, 0, RawMaxX),
+            Y = (ushort)Math.Clamp(RawMaxY - point.X, 0, RawMaxY)
+        };
+    }
+
+    private static SelectionPoint ScalePoint(SelectionPoint point, SelectionPoint center, double factor)
+    {
+        return new SelectionPoint(
+            center.X + ((point.X - center.X) * factor),
+            center.Y + ((point.Y - center.Y) * factor));
+    }
+
+    private static SelectionPoint Rotate(SelectionPoint point, SelectionPoint center, double angle)
+    {
+        var dx = point.X - center.X;
+        var dy = point.Y - center.Y;
+        var cos = Math.Cos(angle);
+        var sin = Math.Sin(angle);
+        return new SelectionPoint(
+            center.X + (dx * cos) - (dy * sin),
+            center.Y + (dx * sin) + (dy * cos));
+    }
+
     private void UpdateButtons()
     {
+        var hasSelection = _selected.Count > 0;
         UndoButton.IsEnabled = _undo.Count > 0;
         RedoButton.IsEnabled = _redo.Count > 0;
-        DeleteButton.IsEnabled = _selected.Count > 0;
+        DeleteButton.IsEnabled = hasSelection;
         SaveButton.IsEnabled = _strokes.Count > 0;
+        CutSelectionButton.IsEnabled = hasSelection;
+        CopySelectionButton.IsEnabled = hasSelection;
+        PasteSelectionButton.IsEnabled = _strokeClipboard is not null;
+        NudgeLeftButton.IsEnabled = hasSelection;
+        NudgeRightButton.IsEnabled = hasSelection;
+        NudgeUpButton.IsEnabled = hasSelection;
+        NudgeDownButton.IsEnabled = hasSelection;
+        ScaleDownButton.IsEnabled = hasSelection;
+        ScaleUpButton.IsEnabled = hasSelection;
+        RotateLeftButton.IsEnabled = hasSelection;
+        RotateRightButton.IsEnabled = hasSelection;
     }
 
     private void UpdateInfo()
@@ -759,3 +901,5 @@ public sealed class LayerListItem
 
     public override string ToString() => DisplayName;
 }
+
+
