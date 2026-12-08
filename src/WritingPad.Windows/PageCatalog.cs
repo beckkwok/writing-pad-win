@@ -22,6 +22,8 @@ internal sealed class PageCatalog
 
     public static string EditablePagesDirectory { get; } = Path.Combine(RootDirectory, "editable-pages");
 
+    public static string EditHistoryDirectory { get; } = Path.Combine(RootDirectory, "edit-history");
+
     public static string ExportsDirectory { get; } = Path.Combine(RootDirectory, "exports");
 
     public static string ThumbnailsDirectory { get; } = Path.Combine(RootDirectory, "cache", "page-thumbs");
@@ -132,4 +134,5 @@ internal sealed class PageCatalog
         }
     }
 }
+
 

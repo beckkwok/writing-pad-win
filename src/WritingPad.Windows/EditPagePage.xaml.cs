@@ -42,6 +42,8 @@ public sealed partial class EditPagePage : Page
     private EditablePageDocument? _document;
     private EditableLayerRecord? _layerClipboard;
     private List<EditableStrokeRecord>? _strokeClipboard;
+    private readonly SemaphoreSlim _historySaveLock = new(1, 1);
+    private string? _historyPath;
     private string? _selectedLayerId;
     private List<EditableStroke> _strokes = [];
     private bool _dragging;
@@ -53,6 +55,7 @@ public sealed partial class EditPagePage : Page
     public EditPagePage()
     {
         InitializeComponent();
+        Unloaded += async (_, _) => await SaveHistoryAsync();
     }
 
     protected override async void OnNavigatedTo(NavigationEventArgs e)
@@ -77,10 +80,10 @@ public sealed partial class EditPagePage : Page
         var editablePath = Path.Combine(PageCatalog.EditablePagesDirectory, $"{_page.Id}.json");
         _document = await EditablePageStore.LoadAsync(editablePath)
             ?? EditablePageFactory.FromPages(_page.Id, segments.Select(segment => segment.Page));
+        _historyPath = Path.Combine(PageCatalog.EditHistoryDirectory, $"{_page.Id}.json");
+        await LoadHistoryAsync();
         RebuildStrokes();
         RefreshLayerList();
-        _undo.Clear();
-        _redo.Clear();
         UpdateButtons();
         UpdateInfo();
         Canvas.Invalidate();
@@ -169,6 +172,7 @@ public sealed partial class EditPagePage : Page
         LayerList.SelectedItem = selected;
         _selectedLayerId = selected?.Layer.Id;
         UpdateLayerButtons();
+        ScheduleHistorySave();
     }
 
     private void LayerList_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -336,6 +340,71 @@ public sealed partial class EditPagePage : Page
         UpdateButtons();
         UpdateInfo();
         Canvas.Invalidate();
+    }
+
+    private async Task LoadHistoryAsync()
+    {
+        if (_historyPath is null || _page is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var history = await EditHistoryStore.LoadAsync(_historyPath);
+            _undo.Clear();
+            _redo.Clear();
+            if (history is null)
+            {
+                return;
+            }
+
+            foreach (var snapshot in history.Undo.AsEnumerable().Reverse())
+            {
+                _undo.Push(snapshot);
+            }
+
+            foreach (var snapshot in history.Redo.AsEnumerable().Reverse())
+            {
+                _redo.Push(snapshot);
+            }
+        }
+        catch
+        {
+            _undo.Clear();
+            _redo.Clear();
+        }
+    }
+
+    private async Task SaveHistoryAsync()
+    {
+        if (_historyPath is null || _page is null)
+        {
+            return;
+        }
+
+        var history = new EditHistoryDocument(_page.Id)
+        {
+            Undo = _undo.ToList(),
+            Redo = _redo.ToList()
+        };
+        await _historySaveLock.WaitAsync();
+        try
+        {
+            await EditHistoryStore.SaveAsync(_historyPath, history);
+        }
+        catch
+        {
+        }
+        finally
+        {
+            _historySaveLock.Release();
+        }
+    }
+
+    private void ScheduleHistorySave()
+    {
+        _ = SaveHistoryAsync();
     }
 
     private void RebuildStrokes()
@@ -901,5 +970,8 @@ public sealed class LayerListItem
 
     public override string ToString() => DisplayName;
 }
+
+
+
 
 
