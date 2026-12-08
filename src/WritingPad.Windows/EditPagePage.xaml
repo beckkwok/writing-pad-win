@@ -169,28 +169,10 @@
                             Content="Paste"
                             IsEnabled="False" />
                     </StackPanel>
-                    <StackPanel Orientation="Horizontal" Spacing="4">
-                        <Button
-                            x:Name="ScaleDownButton"
-                            Click="ScaleDown_Click"
-                            Content="Scale -"
-                            IsEnabled="False" />
-                        <Button
-                            x:Name="ScaleUpButton"
-                            Click="ScaleUp_Click"
-                            Content="Scale +"
-                            IsEnabled="False" />
-                        <Button
-                            x:Name="RotateLeftButton"
-                            Click="RotateLeft_Click"
-                            Content="Rotate -"
-                            IsEnabled="False" />
-                        <Button
-                            x:Name="RotateRightButton"
-                            Click="RotateRight_Click"
-                            Content="Rotate +"
-                            IsEnabled="False" />
-                    </StackPanel>
+                    <TextBlock
+                        Margin="0,4,0,0"
+                        Foreground="#666666"
+                        Text="Select strokes, then drag the square to scale or the top circle to rotate." />
                 </StackPanel>
             </Border>
         </Grid>

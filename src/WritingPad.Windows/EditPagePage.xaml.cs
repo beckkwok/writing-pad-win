@@ -444,18 +444,66 @@ public sealed partial class EditPagePage : Page
             BorderColor,
             1f);
 
+        var (previewFactor, previewAngle) = GetPreviewTransform(scale, offsetX, offsetY);
         for (var i = 0; i < _strokes.Count; i++)
         {
+            var selected = _selected.Contains(i);
+            Func<RecordedPoint, RecordedPoint>? previewTransform = null;
+            if (selected && (_scalingSelection || _rotatingSelection))
+            {
+                previewTransform = point => FromNote(
+                    point,
+                    _scalingSelection
+                        ? ScalePoint(ToNote(point), _transformCenter, previewFactor)
+                        : Rotate(ToNote(point), _transformCenter, previewAngle));
+            }
+
             DrawStroke(
                 session,
                 _strokes[i],
-                _selected.Contains(i),
+                selected,
                 offsetX,
                 offsetY,
                 scale,
-                _movingSelection && _selected.Contains(i)
+                _movingSelection && selected
                     ? new Vector2(_moveDelta.X * scale, _moveDelta.Y * scale)
-                    : Vector2.Zero);
+                    : Vector2.Zero,
+                previewTransform);
+        }
+
+        if (_selected.Count > 0
+            && _lassoPoints.Count == 0
+            && _eraserPoints.Count == 0
+            && !_hasSelectionRect)
+        {
+            var bounds = GetSelectionBounds();
+            if (!bounds.IsEmpty)
+            {
+                var screenBounds = new Rect(
+                    offsetX + (bounds.X * scale),
+                    offsetY + (bounds.Y * scale),
+                    bounds.Width * scale,
+                    bounds.Height * scale);
+                var scaleHandle = new Vector2(
+                    (float)(screenBounds.X + screenBounds.Width),
+                    (float)(screenBounds.Y + screenBounds.Height));
+                var rotateHandle = new Vector2(
+                    (float)(screenBounds.X + (screenBounds.Width / 2)),
+                    (float)(screenBounds.Y - 24));
+                session.DrawRectangle(screenBounds, LassoColor, 1f);
+                session.DrawLine(
+                    new Vector2((float)(screenBounds.X + (screenBounds.Width / 2)), (float)screenBounds.Y),
+                    rotateHandle,
+                    LassoColor,
+                    1.5f);
+                session.FillCircle(rotateHandle, 6f, LassoColor);
+                session.FillRectangle(
+                    scaleHandle.X - 6,
+                    scaleHandle.Y - 6,
+                    12,
+                    12,
+                    LassoColor);
+            }
         }
 
         if (_lassoPoints.Count >= 2)
@@ -1073,10 +1121,6 @@ public sealed partial class EditPagePage : Page
         CutSelectionButton.IsEnabled = hasSelection;
         CopySelectionButton.IsEnabled = hasSelection;
         PasteSelectionButton.IsEnabled = _strokeClipboard is not null;
-        ScaleDownButton.IsEnabled = hasSelection;
-        ScaleUpButton.IsEnabled = hasSelection;
-        RotateLeftButton.IsEnabled = hasSelection;
-        RotateRightButton.IsEnabled = hasSelection;
     }
 
     private void UpdateInfo()
@@ -1099,6 +1143,7 @@ public sealed class LayerListItem
 
     public override string ToString() => DisplayName;
 }
+
 
 
 
