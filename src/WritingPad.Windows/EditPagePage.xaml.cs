@@ -485,8 +485,8 @@ public sealed partial class EditPagePage : Page
                     bounds.Width * scale,
                     bounds.Height * scale);
                 var scaleHandle = new Vector2(
-                    (float)(screenBounds.X + screenBounds.Width),
-                    (float)(screenBounds.Y + screenBounds.Height));
+                    (float)(screenBounds.X + screenBounds.Width + 10),
+                    (float)(screenBounds.Y + screenBounds.Height + 10));
                 var rotateHandle = new Vector2(
                     (float)(screenBounds.X + (screenBounds.Width / 2)),
                     (float)(screenBounds.Y - 24));
@@ -604,7 +604,7 @@ public sealed partial class EditPagePage : Page
                     offsetY + (bounds.Y * scale),
                     bounds.Width * scale,
                     bounds.Height * scale);
-                var scaleHandle = new Point(screenBounds.X + screenBounds.Width, screenBounds.Y + screenBounds.Height);
+                var scaleHandle = new Point(screenBounds.X + screenBounds.Width + 10, screenBounds.Y + screenBounds.Height + 10);
                 var rotateHandle = new Point(screenBounds.X + (screenBounds.Width / 2), screenBounds.Y - 24);
                 _transformCenter = new SelectionPoint(
                     bounds.X + (bounds.Width / 2),
@@ -1177,6 +1177,7 @@ public sealed class LayerListItem
 
     public override string ToString() => DisplayName;
 }
+
 
 
 
