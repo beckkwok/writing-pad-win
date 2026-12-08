@@ -15,7 +15,7 @@ Related: issue #43, #7
 - Missing page is rejected before any files are written.
 - Segment IDs include the page ID, avoiding cross-page collisions.
 - Segment/page JSON saves are atomic.
-- On failure, new files are removed and previous editable data is restored.
+- On failure, the previous page index, segment file, and editable document are restored.
 - Tests verify page ID/title/tags preservation, segment replacement, and persisted editable document.
 
 ## Not included
@@ -27,4 +27,5 @@ Related: issue #43, #7
 - point-level editing
 
 155 core tests pass.
+
 

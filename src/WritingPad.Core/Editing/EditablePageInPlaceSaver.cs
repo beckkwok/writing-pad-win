@@ -31,9 +31,14 @@ public static class EditablePageInPlaceSaver
 
         var segmentPath = Path.Combine(segmentsDirectory, $"{segmentId}.json");
         var editablePath = Path.Combine(editablePagesDirectory, $"{document.PageId}.json");
-        var segmentExisted = File.Exists(segmentPath);
+        var previousSegment = File.Exists(segmentPath)
+            ? await File.ReadAllBytesAsync(segmentPath)
+            : null;
         var previousEditable = File.Exists(editablePath)
             ? await File.ReadAllBytesAsync(editablePath)
+            : null;
+        var previousPages = File.Exists(pagesPath)
+            ? await File.ReadAllBytesAsync(pagesPath)
             : null;
 
         try
@@ -50,12 +55,9 @@ public static class EditablePageInPlaceSaver
         catch
         {
             store.Pages[pageIndex] = oldPage;
-            if (!segmentExisted)
-            {
-                DeleteIfExists(segmentPath);
-            }
-
+            RestoreFile(segmentPath, previousSegment);
             RestoreFile(editablePath, previousEditable);
+            RestoreFile(pagesPath, previousPages);
             throw;
         }
     }
@@ -77,7 +79,16 @@ public static class EditablePageInPlaceSaver
                 return;
             }
 
-            File.WriteAllBytes(path, previous);
+            var temporaryPath = $"{path}.{Guid.NewGuid():N}.restore";
+            try
+            {
+                File.WriteAllBytes(temporaryPath, previous);
+                File.Move(temporaryPath, path, overwrite: true);
+            }
+            finally
+            {
+                DeleteIfExists(temporaryPath);
+            }
         }
         catch
         {
@@ -100,4 +111,5 @@ public static class EditablePageInPlaceSaver
         }
     }
 }
+
 
