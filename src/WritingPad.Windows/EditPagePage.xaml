@@ -41,6 +41,10 @@
                 Content="Delete selected"
                 IsEnabled="False" />
             <Button
+                x:Name="SaveInPlaceButton"
+                Click="SaveInPlace_Click"
+                Content="Save" />
+            <Button
                 x:Name="SaveButton"
                 Click="SaveAsNewPage_Click"
                 Content="Save as new page" />
@@ -65,5 +69,6 @@
         </Border>
     </Grid>
 </Page>
+
 
 

@@ -31,11 +31,13 @@ public sealed partial class EditPagePage : Page
     private static readonly Color LassoColor = Color.FromArgb(255, 40, 160, 80);
 
     private readonly HashSet<int> _selected = [];
-    private readonly Stack<List<EditableStroke>> _undo = [];
-    private readonly Stack<List<EditableStroke>> _redo = [];
+    private readonly Stack<EditablePageDocument> _undo = [];
+    private readonly Stack<EditablePageDocument> _redo = [];
+    private readonly List<(EditableLayerRecord Layer, EditableStrokeRecord Stroke)> _strokeRefs = [];
     private readonly List<Point> _lassoPoints = [];
 
     private PageDefinition? _page;
+    private EditablePageDocument? _document;
     private List<EditableStroke> _strokes = [];
     private bool _dragging;
     private bool _hasSelectionRect;
@@ -66,8 +68,10 @@ public sealed partial class EditPagePage : Page
         }
 
         var segments = catalog.Resolve(_page);
-        _strokes = StrokeExtractor.Extract(segments.Select(segment => segment.Page));
-        _selected.Clear();
+        var editablePath = Path.Combine(PageCatalog.EditablePagesDirectory, $"{_page.Id}.json");
+        _document = await EditablePageStore.LoadAsync(editablePath)
+            ?? EditablePageFactory.FromPages(_page.Id, segments.Select(segment => segment.Page));
+        RebuildStrokes();
         _undo.Clear();
         _redo.Clear();
         UpdateButtons();
@@ -85,14 +89,14 @@ public sealed partial class EditPagePage : Page
 
     private void Undo_Click(object sender, RoutedEventArgs e)
     {
-        if (_undo.Count == 0)
+        if (_undo.Count == 0 || _document is null)
         {
             return;
         }
 
-        _redo.Push([.. _strokes]);
-        _strokes = _undo.Pop();
-        _selected.Clear();
+        _redo.Push(CloneDocument(_document));
+        _document = _undo.Pop();
+        RebuildStrokes();
         UpdateButtons();
         UpdateInfo();
         Canvas.Invalidate();
@@ -100,14 +104,14 @@ public sealed partial class EditPagePage : Page
 
     private void Redo_Click(object sender, RoutedEventArgs e)
     {
-        if (_redo.Count == 0)
+        if (_redo.Count == 0 || _document is null)
         {
             return;
         }
 
-        _undo.Push([.. _strokes]);
-        _strokes = _redo.Pop();
-        _selected.Clear();
+        _undo.Push(CloneDocument(_document));
+        _document = _redo.Pop();
+        RebuildStrokes();
         UpdateButtons();
         UpdateInfo();
         Canvas.Invalidate();
@@ -115,25 +119,80 @@ public sealed partial class EditPagePage : Page
 
     private void Delete_Click(object sender, RoutedEventArgs e)
     {
-        if (_selected.Count == 0)
+        if (_selected.Count == 0 || _document is null)
         {
             return;
         }
 
-        _undo.Push([.. _strokes]);
+        _undo.Push(CloneDocument(_document));
         _redo.Clear();
-        foreach (var index in _selected.OrderByDescending(index => index))
+        var ids = _selected
+            .Where(index => index >= 0 && index < _strokeRefs.Count)
+            .Select(index => _strokeRefs[index].Stroke.Id)
+            .ToHashSet(StringComparer.Ordinal);
+        foreach (var layer in _document.Layers)
         {
-            if (index >= 0 && index < _strokes.Count)
-            {
-                _strokes.RemoveAt(index);
-            }
+            layer.Strokes.RemoveAll(stroke => ids.Contains(stroke.Id));
         }
 
-        _selected.Clear();
+        RebuildStrokes();
         UpdateButtons();
         UpdateInfo();
         Canvas.Invalidate();
+    }
+
+    private void RebuildStrokes()
+    {
+        _strokes.Clear();
+        _strokeRefs.Clear();
+        _selected.Clear();
+        if (_document is null)
+        {
+            return;
+        }
+
+        foreach (var layer in _document.Layers.OrderBy(layer => layer.SortOrder))
+        {
+            foreach (var stroke in layer.Strokes)
+            {
+                _strokes.Add(new EditableStroke(stroke.Points));
+                _strokeRefs.Add((layer, stroke));
+            }
+        }
+    }
+
+    private static EditablePageDocument CloneDocument(EditablePageDocument document)
+    {
+        return document with
+        {
+            Layers = document.Layers
+                .Select(layer => layer with
+                {
+                    Strokes = layer.Strokes
+                        .Select(stroke => stroke with { Points = [.. stroke.Points] })
+                        .ToList()
+                })
+                .ToList()
+        };
+    }
+
+    private async void SaveInPlace_Click(object sender, RoutedEventArgs e)
+    {
+        if (_page is null || _document is null)
+        {
+            InfoText.Text = "Nothing to save.";
+            return;
+        }
+
+        var store = await PageStore.LoadAsync(PageCatalog.PagesPath);
+        await EditablePageInPlaceSaver.SaveAsync(
+            _document,
+            store,
+            PageCatalog.LiveSegmentsDirectory,
+            PageCatalog.EditablePagesDirectory,
+            PageCatalog.PagesPath,
+            DateTimeOffset.UtcNow);
+        Frame.Navigate(typeof(PagePreviewPage), _page.Id);
     }
 
     private async void SaveAsNewPage_Click(object sender, RoutedEventArgs e)
@@ -427,6 +486,8 @@ public sealed partial class EditPagePage : Page
             "drag a rectangle to select; click to select nearby strokes";
     }
 }
+
+
 
 
 
