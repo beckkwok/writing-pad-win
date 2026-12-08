@@ -42,6 +42,9 @@ public sealed partial class EditPagePage : Page
     private EditablePageDocument? _document;
     private EditableLayerRecord? _layerClipboard;
     private List<EditableStrokeRecord>? _strokeClipboard;
+    private readonly SemaphoreSlim _historySaveLock = new(1, 1);
+    private string? _historyPath;
+    private const int MaxHistorySize = 50;
     private string? _selectedLayerId;
     private List<EditableStroke> _strokes = [];
     private bool _dragging;
@@ -61,6 +64,7 @@ public sealed partial class EditPagePage : Page
     public EditPagePage()
     {
         InitializeComponent();
+        Unloaded += async (_, _) => await SaveHistoryAsync();
     }
 
     protected override async void OnNavigatedTo(NavigationEventArgs e)
@@ -85,10 +89,10 @@ public sealed partial class EditPagePage : Page
         var editablePath = Path.Combine(PageCatalog.EditablePagesDirectory, $"{_page.Id}.json");
         _document = await EditablePageStore.LoadAsync(editablePath)
             ?? EditablePageFactory.FromPages(_page.Id, segments.Select(segment => segment.Page));
+        _historyPath = Path.Combine(PageCatalog.EditHistoryDirectory, $"{_page.Id}.json");
+        await LoadHistoryAsync();
         RebuildStrokes();
         RefreshLayerList();
-        _undo.Clear();
-        _redo.Clear();
         UpdateButtons();
         UpdateInfo();
         Canvas.Invalidate();
@@ -110,6 +114,7 @@ public sealed partial class EditPagePage : Page
         }
 
         _redo.Push(CloneDocument(_document));
+        TrimHistory(_redo);
         _document = _undo.Pop();
         RebuildStrokes();
         RefreshLayerList();
@@ -126,6 +131,7 @@ public sealed partial class EditPagePage : Page
         }
 
         _undo.Push(CloneDocument(_document));
+        TrimHistory(_undo);
         _document = _redo.Pop();
         RebuildStrokes();
         RefreshLayerList();
@@ -177,6 +183,7 @@ public sealed partial class EditPagePage : Page
         LayerList.SelectedItem = selected;
         _selectedLayerId = selected?.Layer.Id;
         UpdateLayerButtons();
+        ScheduleHistorySave();
     }
 
     private void LayerList_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -211,6 +218,7 @@ public sealed partial class EditPagePage : Page
         }
 
         _undo.Push(CloneDocument(_document));
+        TrimHistory(_undo);
         _redo.Clear();
         return true;
     }
@@ -344,6 +352,104 @@ public sealed partial class EditPagePage : Page
         UpdateButtons();
         UpdateInfo();
         Canvas.Invalidate();
+    }
+
+    private async Task LoadHistoryAsync()
+    {
+        if (_historyPath is null || _page is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var history = await EditHistoryStore.LoadAsync(_historyPath);
+            _undo.Clear();
+            _redo.Clear();
+            if (history is null || history.PageId != _page.Id)
+            {
+                return;
+            }
+
+            foreach (var snapshot in history.Undo.AsEnumerable().Reverse())
+            {
+                _undo.Push(snapshot);
+            }
+
+            foreach (var snapshot in history.Redo.AsEnumerable().Reverse())
+            {
+                _redo.Push(snapshot);
+            }
+
+            TrimHistory(_undo);
+            TrimHistory(_redo);
+        }
+        catch (Exception exception)
+        {
+            _undo.Clear();
+            _redo.Clear();
+            InfoText.Text = $"Could not load edit history: {exception.Message}";
+        }
+    }
+
+    private async Task SaveHistoryAsync()
+    {
+        if (_historyPath is null || _page is null)
+        {
+            return;
+        }
+
+        var history = new EditHistoryDocument(_page.Id)
+        {
+            Undo = _undo.ToList(),
+            Redo = _redo.ToList()
+        };
+        await _historySaveLock.WaitAsync();
+        try
+        {
+            await EditHistoryStore.SaveAsync(_historyPath, history);
+        }
+        catch (Exception exception)
+        {
+            InfoText.Text = $"Could not save edit history: {exception.Message}";
+        }
+        finally
+        {
+            _historySaveLock.Release();
+        }
+    }
+
+    private void ScheduleHistorySave()
+    {
+        _ = SaveHistoryAsync();
+    }
+
+    private static void TrimHistory(Stack<EditablePageDocument> stack)
+    {
+        if (stack.Count <= MaxHistorySize)
+        {
+            return;
+        }
+
+        var keep = stack.Take(MaxHistorySize).Reverse().ToList();
+        stack.Clear();
+        foreach (var snapshot in keep)
+        {
+            stack.Push(snapshot);
+        }
+    }
+
+    private void ClearHistory_Click(object sender, RoutedEventArgs e)
+    {
+        _undo.Clear();
+        _redo.Clear();
+        if (_historyPath is not null)
+        {
+            EditHistoryStore.Delete(_historyPath);
+        }
+
+        UpdateButtons();
+        InfoText.Text = "Edit history cleared.";
     }
 
     private void RebuildStrokes(IReadOnlyCollection<string>? keepSelectedIds = null)
@@ -1183,6 +1289,8 @@ public sealed class LayerListItem
 
     public override string ToString() => DisplayName;
 }
+
+
 
 
 

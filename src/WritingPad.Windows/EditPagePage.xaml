@@ -53,6 +53,9 @@
                 x:Name="SaveButton"
                 Click="SaveAsNewPage_Click"
                 Content="Save as new page" />
+            <Button
+                Click="ClearHistory_Click"
+                Content="Clear history" />
             <TextBlock
                 x:Name="InfoText"
                 VerticalAlignment="Center"
@@ -178,6 +181,7 @@
         </Grid>
     </Grid>
 </Page>
+
 
 
 
