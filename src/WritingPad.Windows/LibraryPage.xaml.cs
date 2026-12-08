@@ -313,11 +313,6 @@ public sealed partial class LibraryPage : Page
         await LoadAsync();
     }
 
-    private void ReviewImport_Click(object sender, RoutedEventArgs e)
-    {
-        Frame.Navigate(typeof(MainPage));
-    }
-
     private void LiveMode_Click(object sender, RoutedEventArgs e)
     {
         Frame.Navigate(typeof(LiveModePage));
@@ -506,6 +501,15 @@ public sealed partial class LibraryPage : Page
         try
         {
             var result = await service.SyncAllAsync(address);
+            if (result.Segments.Count > 0)
+            {
+                ConnectionStatusService.Current.Reset();
+                Frame.Navigate(
+                    typeof(MainPage),
+                    new SyncReviewRequest(result.Segments.Select(segment => segment.Id).ToList()));
+                return;
+            }
+
             await LoadAsync();
             InfoText.Text =
                 $"Sync complete | {result.Imported} imported, " +
@@ -553,6 +557,9 @@ public sealed class PageCardItem
     public string Title { get; set; } = string.Empty;
     public string Detail { get; set; } = string.Empty;
 }
+
+
+
 
 
 

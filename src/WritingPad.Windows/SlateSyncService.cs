@@ -24,7 +24,13 @@ internal sealed class SlateSyncException : Exception
     public ConnectionFailureReason Reason { get; }
 }
 
-internal sealed record SlateSyncResult(int Imported, int Skipped, int Failed);
+internal sealed record SlateImportedSegment(string Id, DateTimeOffset Timestamp, int PointCount);
+
+internal sealed record SlateSyncResult(
+    int Imported,
+    int Skipped,
+    int Failed,
+    IReadOnlyList<SlateImportedSegment> Segments);
 
 internal sealed class SlateSyncService : IAsyncDisposable
 {
@@ -54,6 +60,8 @@ internal sealed class SlateSyncService : IAsyncDisposable
         var imported = 0;
         var skipped = 0;
         var failed = 0;
+        var importedSegments = new List<SlateImportedSegment>();
+
 
         try
         {
@@ -121,15 +129,12 @@ internal sealed class SlateSyncService : IAsyncDisposable
                 var store = await PageStore.LoadAsync(PageCatalog.PagesPath);
                 if (store.FindPageForSegment(hash) is null)
                 {
-                    var page = store.CreatePage(hash, info.Timestamp);
-                    store.UpdateMetadata(
-                        page,
-                        $"Slate {info.Timestamp.LocalDateTime:g}",
-                        ["imported"],
-                        DateTimeOffset.UtcNow);
-                    await store.SaveAsync(PageCatalog.PagesPath);
                     imported++;
-                    Status($"Imported page {page.Id[..8]}.");
+                    importedSegments.Add(new SlateImportedSegment(
+                        hash,
+                        info.Timestamp,
+                        RecordedFileDecoder.Decode(raw, 0).Points.Count));
+                    Status($"Found new segment {hash[..8]}; review required.");
                 }
                 else
                 {
@@ -155,7 +160,7 @@ internal sealed class SlateSyncService : IAsyncDisposable
                 }
             }
 
-            return new SlateSyncResult(imported, skipped, failed);
+            return new SlateSyncResult(imported, skipped, failed, importedSegments);
         }
         catch (OperationCanceledException)
         {
@@ -569,5 +574,7 @@ internal sealed class SlateSyncService : IAsyncDisposable
         return ValueTask.CompletedTask;
     }
 }
+
+
 
 
