@@ -33,3 +33,4 @@ Related: issue #46, #7
 - undo persistence across restarts
 - point-level editing
 
+

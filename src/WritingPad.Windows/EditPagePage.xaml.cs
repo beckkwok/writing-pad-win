@@ -47,6 +47,11 @@ public sealed partial class EditPagePage : Page
     private bool _dragging;
     private bool _erasing;
     private bool _movingSelection;
+    private bool _scalingSelection;
+    private bool _rotatingSelection;
+    private double _transformStartDistance;
+    private double _transformStartAngle;
+    private SelectionPoint _transformCenter;
     private bool _hasSelectionRect;
     private Point _dragStart;
     private Point _dragCurrent;
@@ -542,17 +547,59 @@ public sealed partial class EditPagePage : Page
         {
             var (scale, offsetX, offsetY) = GetTransform((float)Canvas.ActualWidth, (float)Canvas.ActualHeight);
             var notePoint = ScreenToNote(_dragStart, scale, offsetX, offsetY);
-            if (Contains(GetSelectionBounds(), notePoint))
+            var bounds = GetSelectionBounds();
+            if (!bounds.IsEmpty)
             {
-                _movingSelection = true;
-                _moveStartNote = notePoint;
-                _moveDelta = Vector2.Zero;
-                _dragging = true;
-                _hasSelectionRect = false;
-                Canvas.CapturePointer(e.Pointer);
-                Canvas.Invalidate();
-                e.Handled = true;
-                return;
+                var screenBounds = new Rect(
+                    offsetX + (bounds.X * scale),
+                    offsetY + (bounds.Y * scale),
+                    bounds.Width * scale,
+                    bounds.Height * scale);
+                var scaleHandle = new Point(screenBounds.X + screenBounds.Width, screenBounds.Y + screenBounds.Height);
+                var rotateHandle = new Point(screenBounds.X + (screenBounds.Width / 2), screenBounds.Y - 24);
+                _transformCenter = new SelectionPoint(
+                    bounds.X + (bounds.Width / 2),
+                    bounds.Y + (bounds.Height / 2));
+                var noteSelection = new SelectionPoint(notePoint.X, notePoint.Y);
+
+                if (Distance(_dragStart, scaleHandle) <= 14)
+                {
+                    _scalingSelection = true;
+                    _transformStartDistance = Math.Max(1, Distance(noteSelection, _transformCenter));
+                    _dragging = true;
+                    _hasSelectionRect = false;
+                    Canvas.CapturePointer(e.Pointer);
+                    Canvas.Invalidate();
+                    e.Handled = true;
+                    return;
+                }
+
+                if (Distance(_dragStart, rotateHandle) <= 14)
+                {
+                    _rotatingSelection = true;
+                    _transformStartAngle = Math.Atan2(
+                        notePoint.Y - _transformCenter.Y,
+                        notePoint.X - _transformCenter.X);
+                    _dragging = true;
+                    _hasSelectionRect = false;
+                    Canvas.CapturePointer(e.Pointer);
+                    Canvas.Invalidate();
+                    e.Handled = true;
+                    return;
+                }
+
+                if (Contains(bounds, notePoint))
+                {
+                    _movingSelection = true;
+                    _moveStartNote = notePoint;
+                    _moveDelta = Vector2.Zero;
+                    _dragging = true;
+                    _hasSelectionRect = false;
+                    Canvas.CapturePointer(e.Pointer);
+                    Canvas.Invalidate();
+                    e.Handled = true;
+                    return;
+                }
             }
         }
 
@@ -585,6 +632,13 @@ public sealed partial class EditPagePage : Page
         }
 
         _dragCurrent = e.GetCurrentPoint(Canvas).Position;
+        if (_scalingSelection || _rotatingSelection)
+        {
+            Canvas.Invalidate();
+            e.Handled = true;
+            return;
+        }
+
         if (_movingSelection)
         {
             var (scale, offsetX, offsetY) = GetTransform((float)Canvas.ActualWidth, (float)Canvas.ActualHeight);
@@ -810,6 +864,16 @@ public sealed partial class EditPagePage : Page
             : new Rect(minX, minY, maxX - minX, maxY - minY);
     }
 
+    private static double Distance(Point a, Point b)
+    {
+        return Math.Sqrt(Math.Pow(a.X - b.X, 2) + Math.Pow(a.Y - b.Y, 2));
+    }
+
+    private static double Distance(SelectionPoint point, SelectionPoint center)
+    {
+        return Math.Sqrt(Math.Pow(point.X - center.X, 2) + Math.Pow(point.Y - center.Y, 2));
+    }
+
     private static bool Contains(Rect rect, Point point)
     {
         return point.X >= rect.X
@@ -1010,6 +1074,12 @@ public sealed class LayerListItem
 
     public override string ToString() => DisplayName;
 }
+
+
+
+
+
+
 
 
 
