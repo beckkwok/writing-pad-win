@@ -29,17 +29,20 @@ public sealed partial class EditPagePage : Page
     private static readonly Color BorderColor = Color.FromArgb(255, 210, 210, 210);
     private static readonly Color SelectionColor = Color.FromArgb(180, 24, 72, 140);
     private static readonly Color LassoColor = Color.FromArgb(255, 40, 160, 80);
+    private static readonly Color EraserColor = Color.FromArgb(180, 200, 40, 40);
 
     private readonly HashSet<int> _selected = [];
     private readonly Stack<EditablePageDocument> _undo = [];
     private readonly Stack<EditablePageDocument> _redo = [];
     private readonly List<(EditableLayerRecord Layer, EditableStrokeRecord Stroke)> _strokeRefs = [];
     private readonly List<Point> _lassoPoints = [];
+    private readonly List<Point> _eraserPoints = [];
 
     private PageDefinition? _page;
     private EditablePageDocument? _document;
     private List<EditableStroke> _strokes = [];
     private bool _dragging;
+    private bool _erasing;
     private bool _hasSelectionRect;
     private Point _dragStart;
     private Point _dragCurrent;
@@ -256,6 +259,18 @@ public sealed partial class EditPagePage : Page
             }
         }
 
+        if (_eraserPoints.Count >= 2)
+        {
+            for (var i = 1; i < _eraserPoints.Count; i++)
+            {
+                session.DrawLine(
+                    new Vector2((float)_eraserPoints[i - 1].X, (float)_eraserPoints[i - 1].Y),
+                    new Vector2((float)_eraserPoints[i].X, (float)_eraserPoints[i].Y),
+                    EraserColor,
+                    8f);
+            }
+        }
+
         if (_hasSelectionRect)
         {
             var left = (float)Math.Min(_dragStart.X, _dragCurrent.X);
@@ -314,10 +329,16 @@ public sealed partial class EditPagePage : Page
         _dragStart = e.GetCurrentPoint(Canvas).Position;
         _dragCurrent = _dragStart;
         _dragging = true;
-        _hasSelectionRect = LassoButton.IsChecked != true;
+        _erasing = EraserButton.IsChecked == true;
+        _hasSelectionRect = !_erasing && LassoButton.IsChecked != true;
         _selected.Clear();
         _lassoPoints.Clear();
-        if (!_hasSelectionRect)
+        _eraserPoints.Clear();
+        if (_erasing)
+        {
+            _eraserPoints.Add(_dragStart);
+        }
+        else if (!_hasSelectionRect)
         {
             _lassoPoints.Add(_dragStart);
         }
@@ -336,7 +357,11 @@ public sealed partial class EditPagePage : Page
         }
 
         _dragCurrent = e.GetCurrentPoint(Canvas).Position;
-        if (_lassoPoints.Count > 0)
+        if (_erasing)
+        {
+            _eraserPoints.Add(_dragCurrent);
+        }
+        else if (_lassoPoints.Count > 0)
         {
             _lassoPoints.Add(_dragCurrent);
         }
@@ -356,9 +381,32 @@ public sealed partial class EditPagePage : Page
         _dragging = false;
         _hasSelectionRect = false;
         var lassoPoints = _lassoPoints.ToList();
+        var eraserPoints = _eraserPoints.ToList();
+        var wasErasing = _erasing;
+        _erasing = false;
 
         var (scale, offsetX, offsetY) = GetTransform((float)Canvas.ActualWidth, (float)Canvas.ActualHeight);
-        if (LassoButton.IsChecked == true)
+        if (wasErasing)
+        {
+            var path = eraserPoints
+                .Select(point => ScreenToNote(point, scale, offsetX, offsetY))
+                .Select(point => new SelectionPoint(point.X, point.Y))
+                .ToList();
+            if (_document is not null && path.Count > 0)
+            {
+                _undo.Push(CloneDocument(_document));
+                _redo.Clear();
+                StrokeEraser.Erase(
+                    _document,
+                    path,
+                    radius: 350,
+                    point => new SelectionPoint(RawMaxY - point.Y, point.X));
+                RebuildStrokes();
+            }
+
+            _eraserPoints.Clear();
+        }
+        else if (LassoButton.IsChecked == true)
         {
             var polygon = lassoPoints
                 .Select(point => ScreenToNote(point, scale, offsetX, offsetY))
@@ -402,11 +450,29 @@ public sealed partial class EditPagePage : Page
         e.Handled = true;
     }
 
+    private void Lasso_Click(object sender, RoutedEventArgs e)
+    {
+        if (LassoButton.IsChecked == true)
+        {
+            EraserButton.IsChecked = false;
+        }
+    }
+
+    private void Eraser_Click(object sender, RoutedEventArgs e)
+    {
+        if (EraserButton.IsChecked == true)
+        {
+            LassoButton.IsChecked = false;
+        }
+    }
+
     private void Canvas_PointerCaptureLost(object sender, PointerRoutedEventArgs e)
     {
         _dragging = false;
+        _erasing = false;
         _hasSelectionRect = false;
         _lassoPoints.Clear();
+        _eraserPoints.Clear();
         Canvas.Invalidate();
     }
 
@@ -486,6 +552,9 @@ public sealed partial class EditPagePage : Page
             "drag a rectangle to select; click to select nearby strokes";
     }
 }
+
+
+
 
 
 
