@@ -46,9 +46,12 @@ public sealed partial class EditPagePage : Page
     private List<EditableStroke> _strokes = [];
     private bool _dragging;
     private bool _erasing;
+    private bool _movingSelection;
     private bool _hasSelectionRect;
     private Point _dragStart;
     private Point _dragCurrent;
+    private Point _moveStartNote;
+    private Vector2 _moveDelta;
 
     public EditPagePage()
     {
@@ -438,7 +441,16 @@ public sealed partial class EditPagePage : Page
 
         for (var i = 0; i < _strokes.Count; i++)
         {
-            DrawStroke(session, _strokes[i], _selected.Contains(i), offsetX, offsetY, scale);
+            DrawStroke(
+                session,
+                _strokes[i],
+                _selected.Contains(i),
+                offsetX,
+                offsetY,
+                scale,
+                _movingSelection && _selected.Contains(i)
+                    ? new Vector2(_moveDelta.X * scale, _moveDelta.Y * scale)
+                    : Vector2.Zero);
         }
 
         if (_lassoPoints.Count >= 2)
@@ -482,13 +494,14 @@ public sealed partial class EditPagePage : Page
         bool selected,
         float offsetX,
         float offsetY,
-        float scale)
+        float scale,
+        Vector2 screenOffset)
     {
         Vector2? previous = null;
         var drawing = false;
         foreach (var point in stroke.Points)
         {
-            var mapped = Map(point, offsetX, offsetY, scale);
+            var mapped = Map(point, offsetX, offsetY, scale) + screenOffset;
             if (point.Phase == RecordedPointPhase.Begin)
             {
                 previous = mapped;
@@ -522,9 +535,30 @@ public sealed partial class EditPagePage : Page
     {
         _dragStart = e.GetCurrentPoint(Canvas).Position;
         _dragCurrent = _dragStart;
-        _dragging = true;
         _erasing = EraserButton.IsChecked == true;
-        _hasSelectionRect = !_erasing && LassoButton.IsChecked != true;
+        var lasso = LassoButton.IsChecked == true;
+
+        if (!_erasing && !lasso && _selected.Count > 0)
+        {
+            var (scale, offsetX, offsetY) = GetTransform((float)Canvas.ActualWidth, (float)Canvas.ActualHeight);
+            var notePoint = ScreenToNote(_dragStart, scale, offsetX, offsetY);
+            if (Contains(GetSelectionBounds(), notePoint))
+            {
+                _movingSelection = true;
+                _moveStartNote = notePoint;
+                _moveDelta = Vector2.Zero;
+                _dragging = true;
+                _hasSelectionRect = false;
+                Canvas.CapturePointer(e.Pointer);
+                Canvas.Invalidate();
+                e.Handled = true;
+                return;
+            }
+        }
+
+        _dragging = true;
+        _movingSelection = false;
+        _hasSelectionRect = !_erasing && !lasso;
         _selected.Clear();
         _lassoPoints.Clear();
         _eraserPoints.Clear();
@@ -551,7 +585,15 @@ public sealed partial class EditPagePage : Page
         }
 
         _dragCurrent = e.GetCurrentPoint(Canvas).Position;
-        if (_erasing)
+        if (_movingSelection)
+        {
+            var (scale, offsetX, offsetY) = GetTransform((float)Canvas.ActualWidth, (float)Canvas.ActualHeight);
+            var currentNote = ScreenToNote(_dragCurrent, scale, offsetX, offsetY);
+            _moveDelta = new Vector2(
+                (float)(currentNote.X - _moveStartNote.X),
+                (float)(currentNote.Y - _moveStartNote.Y));
+        }
+        else if (_erasing)
         {
             _eraserPoints.Add(_dragCurrent);
         }
@@ -572,6 +614,38 @@ public sealed partial class EditPagePage : Page
         }
 
         _dragCurrent = e.GetCurrentPoint(Canvas).Position;
+        if (_movingSelection)
+        {
+            var moved = _moveDelta;
+            _movingSelection = false;
+            _dragging = false;
+            _hasSelectionRect = false;
+            Canvas.ReleasePointerCapture(e.Pointer);
+            if (_document is not null
+                && (moved.X != 0 || moved.Y != 0)
+                && _selected.Count > 0
+                && BeginLayerEdit())
+            {
+                var ids = SelectedStrokeIds();
+                SelectionOperations.Transform(
+                    _document,
+                    ids,
+                    point =>
+                    {
+                        var note = ToNote(point);
+                        return FromNote(point, new SelectionPoint(note.X + moved.X, note.Y + moved.Y));
+                    });
+                RebuildStrokes();
+                RefreshLayerList();
+                UpdateButtons();
+                UpdateInfo();
+                Canvas.Invalidate();
+            }
+
+            e.Handled = true;
+            return;
+        }
+
         _dragging = false;
         _hasSelectionRect = false;
         var lassoPoints = _lassoPoints.ToList();
@@ -665,6 +739,7 @@ public sealed partial class EditPagePage : Page
     {
         _dragging = false;
         _erasing = false;
+        _movingSelection = false;
         _hasSelectionRect = false;
         _lassoPoints.Clear();
         _eraserPoints.Clear();
@@ -703,6 +778,44 @@ public sealed partial class EditPagePage : Page
         var x = Math.Min(a.X, b.X);
         var y = Math.Min(a.Y, b.Y);
         return new Rect(x, y, Math.Abs(a.X - b.X), Math.Abs(a.Y - b.Y));
+    }
+
+    private Rect GetSelectionBounds()
+    {
+        if (_selected.Count == 0)
+        {
+            return Rect.Empty;
+        }
+
+        var minX = double.MaxValue;
+        var minY = double.MaxValue;
+        var maxX = double.MinValue;
+        var maxY = double.MinValue;
+        foreach (var index in _selected)
+        {
+            if (index < 0 || index >= _strokes.Count)
+            {
+                continue;
+            }
+
+            var bounds = GetBounds(_strokes[index]);
+            minX = Math.Min(minX, bounds.X);
+            minY = Math.Min(minY, bounds.Y);
+            maxX = Math.Max(maxX, bounds.X + bounds.Width);
+            maxY = Math.Max(maxY, bounds.Y + bounds.Height);
+        }
+
+        return minX == double.MaxValue
+            ? Rect.Empty
+            : new Rect(minX, minY, maxX - minX, maxY - minY);
+    }
+
+    private static bool Contains(Rect rect, Point point)
+    {
+        return point.X >= rect.X
+            && point.X <= rect.X + rect.Width
+            && point.Y >= rect.Y
+            && point.Y <= rect.Y + rect.Height;
     }
 
     private static Rect GetBounds(EditableStroke stroke)
@@ -871,10 +984,6 @@ public sealed partial class EditPagePage : Page
         CutSelectionButton.IsEnabled = hasSelection;
         CopySelectionButton.IsEnabled = hasSelection;
         PasteSelectionButton.IsEnabled = _strokeClipboard is not null;
-        NudgeLeftButton.IsEnabled = hasSelection;
-        NudgeRightButton.IsEnabled = hasSelection;
-        NudgeUpButton.IsEnabled = hasSelection;
-        NudgeDownButton.IsEnabled = hasSelection;
         ScaleDownButton.IsEnabled = hasSelection;
         ScaleUpButton.IsEnabled = hasSelection;
         RotateLeftButton.IsEnabled = hasSelection;
@@ -901,5 +1010,9 @@ public sealed class LayerListItem
 
     public override string ToString() => DisplayName;
 }
+
+
+
+
 
 

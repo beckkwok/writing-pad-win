@@ -16,6 +16,7 @@ Related: issue #46, #7
   - move left/right/up/down
   - scale down/up
   - rotate left/right
+- Selection move is a mouse drag; no nudge buttons.
 - Operations are undoable.
 - Transform preserves pressure, phase, and timestamps; coordinates are clamped to the note bounds.
 
@@ -31,3 +32,4 @@ Related: issue #46, #7
 - transform handles
 - undo persistence across restarts
 - point-level editing
+

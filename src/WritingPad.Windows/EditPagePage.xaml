@@ -171,28 +171,6 @@
                     </StackPanel>
                     <StackPanel Orientation="Horizontal" Spacing="4">
                         <Button
-                            x:Name="NudgeLeftButton"
-                            Click="NudgeLeft_Click"
-                            Content="Left"
-                            IsEnabled="False" />
-                        <Button
-                            x:Name="NudgeRightButton"
-                            Click="NudgeRight_Click"
-                            Content="Right"
-                            IsEnabled="False" />
-                        <Button
-                            x:Name="NudgeUpButton"
-                            Click="NudgeUp_Click"
-                            Content="Up"
-                            IsEnabled="False" />
-                        <Button
-                            x:Name="NudgeDownButton"
-                            Click="NudgeDown_Click"
-                            Content="Down"
-                            IsEnabled="False" />
-                    </StackPanel>
-                    <StackPanel Orientation="Horizontal" Spacing="4">
-                        <Button
                             x:Name="ScaleDownButton"
                             Click="ScaleDown_Click"
                             Content="Scale -"
@@ -218,6 +196,7 @@
         </Grid>
     </Grid>
 </Page>
+
 
 
 
