@@ -34,7 +34,12 @@
                 IsEnabled="False" />
             <ToggleButton
                 x:Name="LassoButton"
+                Click="Lasso_Click"
                 Content="Lasso" />
+            <ToggleButton
+                x:Name="EraserButton"
+                Click="Eraser_Click"
+                Content="Eraser" />
             <Button
                 x:Name="DeleteButton"
                 Click="Delete_Click"
@@ -69,6 +74,7 @@
         </Border>
     </Grid>
 </Page>
+
 
 
 
