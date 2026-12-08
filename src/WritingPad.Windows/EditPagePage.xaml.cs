@@ -40,6 +40,8 @@ public sealed partial class EditPagePage : Page
 
     private PageDefinition? _page;
     private EditablePageDocument? _document;
+    private EditableLayerRecord? _layerClipboard;
+    private string? _selectedLayerId;
     private List<EditableStroke> _strokes = [];
     private bool _dragging;
     private bool _erasing;
@@ -75,6 +77,7 @@ public sealed partial class EditPagePage : Page
         _document = await EditablePageStore.LoadAsync(editablePath)
             ?? EditablePageFactory.FromPages(_page.Id, segments.Select(segment => segment.Page));
         RebuildStrokes();
+        RefreshLayerList();
         _undo.Clear();
         _redo.Clear();
         UpdateButtons();
@@ -100,6 +103,7 @@ public sealed partial class EditPagePage : Page
         _redo.Push(CloneDocument(_document));
         _document = _undo.Pop();
         RebuildStrokes();
+        RefreshLayerList();
         UpdateButtons();
         UpdateInfo();
         Canvas.Invalidate();
@@ -115,6 +119,7 @@ public sealed partial class EditPagePage : Page
         _undo.Push(CloneDocument(_document));
         _document = _redo.Pop();
         RebuildStrokes();
+        RefreshLayerList();
         UpdateButtons();
         UpdateInfo();
         Canvas.Invalidate();
@@ -139,6 +144,194 @@ public sealed partial class EditPagePage : Page
         }
 
         RebuildStrokes();
+        RefreshLayerList();
+        UpdateButtons();
+        UpdateInfo();
+        Canvas.Invalidate();
+    }
+
+    private void RefreshLayerList(string? selectLayerId = null)
+    {
+        var items = _document is null
+            ? []
+            : _document.Layers
+                .OrderBy(layer => layer.SortOrder)
+                .Select(layer => new LayerListItem(layer)
+                {
+                    DisplayName = $"{layer.Name} ({layer.Strokes.Count}){(layer.IsVisible ? string.Empty : " - hidden")}"
+                })
+                .ToList();
+        LayerList.ItemsSource = items;
+        var targetId = selectLayerId ?? _selectedLayerId;
+        var selected = items.FirstOrDefault(item => item.Layer.Id == targetId)
+            ?? items.FirstOrDefault();
+        LayerList.SelectedItem = selected;
+        _selectedLayerId = selected?.Layer.Id;
+        UpdateLayerButtons();
+    }
+
+    private void LayerList_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        _selectedLayerId = (LayerList.SelectedItem as LayerListItem)?.Layer.Id;
+        UpdateLayerButtons();
+    }
+
+    private void UpdateLayerButtons()
+    {
+        var layer = _document?.Layers.FirstOrDefault(item => item.Id == _selectedLayerId);
+        var index = layer is null || _document is null
+            ? -1
+            : _document.Layers.OrderBy(item => item.SortOrder).ToList().FindIndex(item => item.Id == layer.Id);
+        var count = _document?.Layers.Count ?? 0;
+        DeleteLayerButton.IsEnabled = layer is not null;
+        MoveLayerUpButton.IsEnabled = index > 0;
+        MoveLayerDownButton.IsEnabled = index >= 0 && index < count - 1;
+        MergeLayerButton.IsEnabled = index > 0;
+        SplitLayerButton.IsEnabled = layer is not null && layer.Strokes.Count >= 2;
+        CopyLayerButton.IsEnabled = layer is not null;
+        PasteLayerButton.IsEnabled = _layerClipboard is not null;
+        ToggleVisibilityButton.IsEnabled = layer is not null;
+        ToggleVisibilityButton.Content = layer is { IsVisible: false } ? "Show" : "Hide";
+    }
+
+    private bool BeginLayerEdit()
+    {
+        if (_document is null)
+        {
+            return false;
+        }
+
+        _undo.Push(CloneDocument(_document));
+        _redo.Clear();
+        return true;
+    }
+
+    private void AddLayer_Click(object sender, RoutedEventArgs e)
+    {
+        if (_document is null || !BeginLayerEdit())
+        {
+            return;
+        }
+
+        var layer = LayerOperations.AddLayer(_document, $"Layer {_document.Layers.Count + 1}");
+        AfterLayerChange(layer.Id);
+    }
+
+    private void DeleteLayer_Click(object sender, RoutedEventArgs e)
+    {
+        if (_document is null || _selectedLayerId is null || !BeginLayerEdit())
+        {
+            return;
+        }
+
+        LayerOperations.DeleteLayer(_document, _selectedLayerId);
+        _selectedLayerId = null;
+        AfterLayerChange();
+    }
+
+    private void MoveLayerUp_Click(object sender, RoutedEventArgs e)
+    {
+        MoveSelectedLayer(-1);
+    }
+
+    private void MoveLayerDown_Click(object sender, RoutedEventArgs e)
+    {
+        MoveSelectedLayer(1);
+    }
+
+    private void MoveSelectedLayer(int delta)
+    {
+        if (_document is null || _selectedLayerId is null || !BeginLayerEdit())
+        {
+            return;
+        }
+
+        if (!LayerOperations.MoveLayer(_document, _selectedLayerId, delta))
+        {
+            _undo.Pop();
+            return;
+        }
+
+        AfterLayerChange(_selectedLayerId);
+    }
+
+    private void MergeLayer_Click(object sender, RoutedEventArgs e)
+    {
+        if (_document is null || _selectedLayerId is null || !BeginLayerEdit())
+        {
+            return;
+        }
+
+        if (!LayerOperations.MergeWithPrevious(_document, _selectedLayerId))
+        {
+            _undo.Pop();
+            return;
+        }
+
+        AfterLayerChange();
+    }
+
+    private void SplitLayer_Click(object sender, RoutedEventArgs e)
+    {
+        if (_document is null || _selectedLayerId is null || !BeginLayerEdit())
+        {
+            return;
+        }
+
+        var layer = _document.Layers.FirstOrDefault(item => item.Id == _selectedLayerId);
+        if (layer is null || !LayerOperations.SplitLayer(_document, layer.Id, layer.Strokes.Count / 2))
+        {
+            _undo.Pop();
+            return;
+        }
+
+        AfterLayerChange(layer.Id);
+    }
+
+    private void CopyLayer_Click(object sender, RoutedEventArgs e)
+    {
+        var layer = _document?.Layers.FirstOrDefault(item => item.Id == _selectedLayerId);
+        if (layer is null)
+        {
+            return;
+        }
+
+        _layerClipboard = LayerOperations.CloneLayer(layer);
+        InfoText.Text = $"Copied layer \"{layer.Name}\".";
+        UpdateLayerButtons();
+    }
+
+    private void PasteLayer_Click(object sender, RoutedEventArgs e)
+    {
+        if (_document is null || _layerClipboard is null || !BeginLayerEdit())
+        {
+            return;
+        }
+
+        var layer = LayerOperations.PasteLayer(_document, _layerClipboard);
+        AfterLayerChange(layer.Id);
+    }
+
+    private void ToggleVisibility_Click(object sender, RoutedEventArgs e)
+    {
+        if (_document is null || _selectedLayerId is null || !BeginLayerEdit())
+        {
+            return;
+        }
+
+        if (!LayerOperations.ToggleVisibility(_document, _selectedLayerId))
+        {
+            _undo.Pop();
+            return;
+        }
+
+        AfterLayerChange(_selectedLayerId);
+    }
+
+    private void AfterLayerChange(string? selectLayerId = null)
+    {
+        RebuildStrokes();
+        RefreshLayerList(selectLayerId);
         UpdateButtons();
         UpdateInfo();
         Canvas.Invalidate();
@@ -154,7 +347,7 @@ public sealed partial class EditPagePage : Page
             return;
         }
 
-        foreach (var layer in _document.Layers.OrderBy(layer => layer.SortOrder))
+        foreach (var layer in _document.Layers.Where(layer => layer.IsVisible).OrderBy(layer => layer.SortOrder))
         {
             foreach (var stroke in layer.Strokes)
             {
@@ -402,6 +595,7 @@ public sealed partial class EditPagePage : Page
                     radius: 350,
                     point => new SelectionPoint(RawMaxY - point.Y, point.X));
                 RebuildStrokes();
+                RefreshLayerList();
             }
 
             _eraserPoints.Clear();
@@ -553,13 +747,15 @@ public sealed partial class EditPagePage : Page
     }
 }
 
+public sealed class LayerListItem
+{
+    public LayerListItem(EditableLayerRecord layer)
+    {
+        Layer = layer;
+    }
 
+    public EditableLayerRecord Layer { get; }
+    public string DisplayName { get; init; } = string.Empty;
 
-
-
-
-
-
-
-
-
+    public override string ToString() => DisplayName;
+}

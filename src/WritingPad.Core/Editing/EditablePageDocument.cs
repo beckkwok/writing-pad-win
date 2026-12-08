@@ -1,4 +1,4 @@
-using WritingPad.Core.Recorded;
+﻿using WritingPad.Core.Recorded;
 using WritingPad.Core.Storage;
 
 namespace WritingPad.Core.Editing;
@@ -11,7 +11,10 @@ public sealed record EditableLayerRecord(
     string Id,
     string Name,
     int SortOrder,
-    List<EditableStrokeRecord> Strokes);
+    List<EditableStrokeRecord> Strokes)
+{
+    public bool IsVisible { get; init; } = true;
+}
 
 public sealed record EditablePageDocument(string PageId)
 {
@@ -22,6 +25,7 @@ public sealed record EditablePageDocument(string PageId)
     public IEnumerable<RecordedPoint> FlattenPoints()
     {
         return Layers
+            .Where(layer => layer.IsVisible)
             .OrderBy(layer => layer.SortOrder)
             .SelectMany(layer => layer.Strokes)
             .SelectMany(stroke => stroke.Points);
@@ -54,3 +58,4 @@ public static class EditablePageFactory
         return new EditablePageDocument(pageId) { Layers = layers };
     }
 }
+
