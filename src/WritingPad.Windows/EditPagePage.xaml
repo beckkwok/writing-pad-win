@@ -40,6 +40,10 @@
                 x:Name="EraserButton"
                 Click="Eraser_Click"
                 Content="Eraser" />
+            <ToggleButton
+                x:Name="PointsButton"
+                Click="Points_Click"
+                Content="Points" />
             <Button
                 x:Name="DeleteButton"
                 Click="Delete_Click"
@@ -171,6 +175,11 @@
                             Click="PasteSelection_Click"
                             Content="Paste"
                             IsEnabled="False" />
+                        <Button
+                            x:Name="InsertPointButton"
+                            Click="InsertPoint_Click"
+                            Content="Insert point"
+                            IsEnabled="False" />
                     </StackPanel>
                     <TextBlock
                         Margin="0,4,0,0"
@@ -181,6 +190,7 @@
         </Grid>
     </Grid>
 </Page>
+
 
 
 

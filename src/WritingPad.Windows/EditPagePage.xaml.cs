@@ -52,6 +52,10 @@ public sealed partial class EditPagePage : Page
     private bool _movingSelection;
     private bool _scalingSelection;
     private bool _rotatingSelection;
+    private bool _pointDragging;
+    private bool _pointEditStarted;
+    private string? _selectedPointStrokeId;
+    private int _selectedPointIndex = -1;
     private double _transformStartDistance;
     private double _transformStartAngle;
     private SelectionPoint _transformCenter;
@@ -142,6 +146,12 @@ public sealed partial class EditPagePage : Page
 
     private void Delete_Click(object sender, RoutedEventArgs e)
     {
+        if (PointsButton.IsChecked == true && _selectedPointStrokeId is not null)
+        {
+            DeleteSelectedPoint();
+            return;
+        }
+
         if (_selected.Count == 0 || _document is null)
         {
             return;
@@ -702,6 +712,33 @@ public sealed partial class EditPagePage : Page
         _erasing = EraserButton.IsChecked == true;
         var lasso = LassoButton.IsChecked == true;
 
+        if (PointsButton.IsChecked == true && _document is not null)
+        {
+            var (pointScale, pointOffsetX, pointOffsetY) = GetTransform((float)Canvas.ActualWidth, (float)Canvas.ActualHeight);
+            var pointNote = ScreenToNote(_dragStart, pointScale, pointOffsetX, pointOffsetY);
+            var hit = PointOperations.FindNearest(
+                _document,
+                new SelectionPoint(pointNote.X, pointNote.Y),
+                ToNote,
+                maxDistance: 400);
+            if (hit is not null)
+            {
+                _selectedPointStrokeId = hit.StrokeId;
+                _selectedPointIndex = hit.PointIndex;
+                _pointDragging = true;
+                _pointEditStarted = false;
+                _dragging = true;
+                _hasSelectionRect = false;
+                Canvas.CapturePointer(e.Pointer);
+                UpdateButtons();
+                Canvas.Invalidate();
+                e.Handled = true;
+                return;
+            }
+
+            ClearPointSelection();
+        }
+
         if (!_erasing && !lasso && _selected.Count > 0)
         {
             var (scale, offsetX, offsetY) = GetTransform((float)Canvas.ActualWidth, (float)Canvas.ActualHeight);
@@ -791,6 +828,40 @@ public sealed partial class EditPagePage : Page
         }
 
         _dragCurrent = e.GetCurrentPoint(Canvas).Position;
+        if (_pointDragging)
+        {
+            var (pointScale, pointOffsetX, pointOffsetY) = GetTransform((float)Canvas.ActualWidth, (float)Canvas.ActualHeight);
+            var notePoint = ScreenToNote(_dragCurrent, pointScale, pointOffsetX, pointOffsetY);
+            if (_document is not null
+                && _selectedPointStrokeId is not null
+                && _selectedPointIndex >= 0)
+            {
+                if (!_pointEditStarted)
+                {
+                    BeginLayerEdit();
+                    _pointEditStarted = true;
+                }
+
+                var stroke = _document.Layers
+                    .SelectMany(layer => layer.Strokes)
+                    .FirstOrDefault(item => item.Id == _selectedPointStrokeId);
+                if (stroke is not null && _selectedPointIndex < stroke.Points.Count)
+                {
+                    var current = stroke.Points[_selectedPointIndex];
+                    PointOperations.MovePoint(
+                        _document,
+                        stroke.Id,
+                        _selectedPointIndex,
+                        FromNote(current, new SelectionPoint(notePoint.X, notePoint.Y)));
+                    RebuildStrokes();
+                }
+            }
+
+            Canvas.Invalidate();
+            e.Handled = true;
+            return;
+        }
+
         if (_scalingSelection || _rotatingSelection)
         {
             Canvas.Invalidate();
@@ -827,6 +898,19 @@ public sealed partial class EditPagePage : Page
         }
 
         _dragCurrent = e.GetCurrentPoint(Canvas).Position;
+        if (_pointDragging)
+        {
+            _pointDragging = false;
+            _dragging = false;
+            _hasSelectionRect = false;
+            Canvas.ReleasePointerCapture(e.Pointer);
+            UpdateButtons();
+            UpdateInfo();
+            Canvas.Invalidate();
+            e.Handled = true;
+            return;
+        }
+
         if (_scalingSelection || _rotatingSelection)
         {
             var (frameScale, frameOffsetX, frameOffsetY) = GetTransform((float)Canvas.ActualWidth, (float)Canvas.ActualHeight);
@@ -980,7 +1064,102 @@ public sealed partial class EditPagePage : Page
         if (EraserButton.IsChecked == true)
         {
             LassoButton.IsChecked = false;
+            PointsButton.IsChecked = false;
         }
+    }
+
+    private void Points_Click(object sender, RoutedEventArgs e)
+    {
+        if (PointsButton.IsChecked == true)
+        {
+            LassoButton.IsChecked = false;
+            EraserButton.IsChecked = false;
+        }
+        else
+        {
+            ClearPointSelection();
+        }
+    }
+
+    private void InsertPoint_Click(object sender, RoutedEventArgs e)
+    {
+        if (_document is null
+            || _selectedPointStrokeId is null
+            || _selectedPointIndex < 0
+            || !BeginLayerEdit())
+        {
+            return;
+        }
+
+        var stroke = _document.Layers
+            .SelectMany(layer => layer.Strokes)
+            .FirstOrDefault(item => item.Id == _selectedPointStrokeId);
+        if (stroke is null || _selectedPointIndex >= stroke.Points.Count)
+        {
+            _undo.Pop();
+            return;
+        }
+
+        var current = stroke.Points[_selectedPointIndex];
+        var next = _selectedPointIndex + 1 < stroke.Points.Count
+            ? stroke.Points[_selectedPointIndex + 1]
+            : current;
+        var inserted = current with
+        {
+            X = (ushort)((current.X + next.X) / 2),
+            Y = (ushort)((current.Y + next.Y) / 2),
+            Pressure = current.Pressure,
+            Phase = RecordedPointPhase.Move
+        };
+        if (!PointOperations.InsertPoint(
+                _document,
+                stroke.Id,
+                _selectedPointIndex + 1,
+                inserted))
+        {
+            _undo.Pop();
+            return;
+        }
+
+        _selectedPointIndex++;
+        RebuildStrokes();
+        RefreshLayerList();
+        UpdateButtons();
+        UpdateInfo();
+        Canvas.Invalidate();
+    }
+
+    private void ClearPointSelection()
+    {
+        _selectedPointStrokeId = null;
+        _selectedPointIndex = -1;
+        _pointDragging = false;
+        _pointEditStarted = false;
+        UpdateButtons();
+    }
+
+    private void DeleteSelectedPoint()
+    {
+        if (_document is null
+            || _selectedPointStrokeId is null
+            || _selectedPointIndex < 0
+            || !BeginLayerEdit())
+        {
+            return;
+        }
+
+        if (!PointOperations.DeletePoint(_document, _selectedPointStrokeId, _selectedPointIndex))
+        {
+            _undo.Pop();
+            return;
+        }
+
+        ClearPointSelection();
+        RebuildStrokes();
+        RefreshLayerList();
+        UpdateButtons();
+        UpdateInfo();
+        Canvas.Invalidate();
     }
 
     private void Canvas_PointerCaptureLost(object sender, PointerRoutedEventArgs e)
@@ -1264,6 +1443,9 @@ public sealed partial class EditPagePage : Page
         RedoButton.IsEnabled = _redo.Count > 0;
         DeleteButton.IsEnabled = hasSelection;
         SaveButton.IsEnabled = _strokes.Count > 0;
+        var hasPoint = _selectedPointStrokeId is not null && _selectedPointIndex >= 0;
+        DeleteButton.IsEnabled = hasSelection || hasPoint;
+        InsertPointButton.IsEnabled = hasPoint;
         CutSelectionButton.IsEnabled = hasSelection;
         CopySelectionButton.IsEnabled = hasSelection;
         PasteSelectionButton.IsEnabled = _strokeClipboard is not null;
@@ -1289,6 +1471,10 @@ public sealed class LayerListItem
 
     public override string ToString() => DisplayName;
 }
+
+
+
+
 
 
 

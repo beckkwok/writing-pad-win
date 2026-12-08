@@ -15,7 +15,7 @@ separate enhancements.
 
 ## Current coverage
 
-- 169 passing Core unit tests.
+- 172 passing Core unit tests.
 - No coverage metric configured.
 - No automated BLE, WinUI, or rendering tests.
 
@@ -55,6 +55,7 @@ separate enhancements.
 | 0030 layer operations | split-at-stroke UI, layer rename, layer UI automation, visibility save/reopen |
 | 0031 selection transforms | drag-to-move, transform handles, clipboard UI automation |
 | 0032 persistent undo | restart restore UI, history corruption, history compaction |
+| 0033 point editing | multi-point selection, point UI automation, pressure editing |
 
 ## Cross-cutting gaps
 
@@ -107,6 +108,7 @@ separate enhancements.
 3. Add golden-file tests for recorded and live decoders.
 4. Add UI automation smoke tests for main navigation and page actions.
 5. Keep a manual hardware test checklist for BLE pairing, download, and live mode.
+
 
 
 

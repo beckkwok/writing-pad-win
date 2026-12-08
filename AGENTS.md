@@ -1151,6 +1151,7 @@ The Windows rebuild is documented separately from this protocol reference.
 - POC 0030 layer operations: `docs/poc/0030-layer-operations.md`
 - POC 0031 selection transforms: `docs/poc/0031-selection-transforms.md`
 - POC 0032 persistent undo: `docs/poc/0032-persistent-undo.md`
+- POC 0033 point editing: `docs/poc/0033-point-editing.md`
 - Enhancements backlog: `docs/enhancements.md`
 - Test backlog: `docs/test-backlog.md`
 - Development setup: `docs/dev-setup.md`
@@ -1180,6 +1181,7 @@ Before fixing a regression:
 5. Mark the entry `verified` only after the test passes.
 
 Do not record secrets, tokens, note content, or personal data in SIM entries.
+
 
 
 
