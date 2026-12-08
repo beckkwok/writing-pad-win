@@ -717,6 +717,40 @@ public sealed partial class EditPagePage : Page
         }
 
         _dragCurrent = e.GetCurrentPoint(Canvas).Position;
+        if (_scalingSelection || _rotatingSelection)
+        {
+            var (frameScale, frameOffsetX, frameOffsetY) = GetTransform((float)Canvas.ActualWidth, (float)Canvas.ActualHeight);
+            var currentNote = ScreenToNote(_dragCurrent, frameScale, frameOffsetX, frameOffsetY);
+            var wasScaling = _scalingSelection;
+            var wasRotating = _rotatingSelection;
+            _scalingSelection = false;
+            _rotatingSelection = false;
+            _dragging = false;
+            _hasSelectionRect = false;
+            Canvas.ReleasePointerCapture(e.Pointer);
+
+            if (wasScaling)
+            {
+                var factor = Distance(
+                    new SelectionPoint(currentNote.X, currentNote.Y),
+                    _transformCenter) / _transformStartDistance;
+                if (factor > 0.01)
+                {
+                    TransformSelection((point, center) => ScalePoint(point, center, factor));
+                }
+            }
+            else if (wasRotating)
+            {
+                var angle = Math.Atan2(
+                    currentNote.Y - _transformCenter.Y,
+                    currentNote.X - _transformCenter.X) - _transformStartAngle;
+                TransformSelection((point, center) => Rotate(point, center, angle));
+            }
+
+            e.Handled = true;
+            return;
+        }
+
         if (_movingSelection)
         {
             var moved = _moveDelta;
@@ -1127,7 +1161,7 @@ public sealed partial class EditPagePage : Page
     {
         InfoText.Text =
             $"{_strokes.Count} strokes | {_selected.Count} selected | " +
-            "drag a rectangle to select; click to select nearby strokes";
+            "drag a rectangle to select; drag selection to move; corner scales; top circle rotates";
     }
 }
 
@@ -1143,6 +1177,8 @@ public sealed class LayerListItem
 
     public override string ToString() => DisplayName;
 }
+
+
 
 
 
