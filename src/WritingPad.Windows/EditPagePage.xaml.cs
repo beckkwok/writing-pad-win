@@ -41,13 +41,22 @@ public sealed partial class EditPagePage : Page
     private PageDefinition? _page;
     private EditablePageDocument? _document;
     private EditableLayerRecord? _layerClipboard;
+    private List<EditableStrokeRecord>? _strokeClipboard;
     private string? _selectedLayerId;
     private List<EditableStroke> _strokes = [];
     private bool _dragging;
     private bool _erasing;
+    private bool _movingSelection;
+    private bool _scalingSelection;
+    private bool _rotatingSelection;
+    private double _transformStartDistance;
+    private double _transformStartAngle;
+    private SelectionPoint _transformCenter;
     private bool _hasSelectionRect;
     private Point _dragStart;
     private Point _dragCurrent;
+    private Point _moveStartNote;
+    private Vector2 _moveDelta;
 
     public EditPagePage()
     {
@@ -337,7 +346,7 @@ public sealed partial class EditPagePage : Page
         Canvas.Invalidate();
     }
 
-    private void RebuildStrokes()
+    private void RebuildStrokes(IReadOnlyCollection<string>? keepSelectedIds = null)
     {
         _strokes.Clear();
         _strokeRefs.Clear();
@@ -353,6 +362,10 @@ public sealed partial class EditPagePage : Page
             {
                 _strokes.Add(new EditableStroke(stroke.Points));
                 _strokeRefs.Add((layer, stroke));
+                if (keepSelectedIds is not null && keepSelectedIds.Contains(stroke.Id))
+                {
+                    _selected.Add(_strokes.Count - 1);
+                }
             }
         }
     }
@@ -435,9 +448,66 @@ public sealed partial class EditPagePage : Page
             BorderColor,
             1f);
 
+        var (previewFactor, previewAngle) = GetPreviewTransform(scale, offsetX, offsetY);
         for (var i = 0; i < _strokes.Count; i++)
         {
-            DrawStroke(session, _strokes[i], _selected.Contains(i), offsetX, offsetY, scale);
+            var selected = _selected.Contains(i);
+            Func<RecordedPoint, RecordedPoint>? previewTransform = null;
+            if (selected && (_scalingSelection || _rotatingSelection))
+            {
+                previewTransform = point => FromNote(
+                    point,
+                    _scalingSelection
+                        ? ScalePoint(ToNote(point), _transformCenter, previewFactor)
+                        : Rotate(ToNote(point), _transformCenter, previewAngle));
+            }
+
+            DrawStroke(
+                session,
+                _strokes[i],
+                selected,
+                offsetX,
+                offsetY,
+                scale,
+                _movingSelection && selected
+                    ? new Vector2(_moveDelta.X * scale, _moveDelta.Y * scale)
+                    : Vector2.Zero,
+                previewTransform);
+        }
+
+        if (_selected.Count > 0
+            && _lassoPoints.Count == 0
+            && _eraserPoints.Count == 0
+            && !_hasSelectionRect)
+        {
+            var bounds = GetSelectionBounds();
+            if (!bounds.IsEmpty)
+            {
+                var screenBounds = new Rect(
+                    offsetX + (bounds.X * scale),
+                    offsetY + (bounds.Y * scale),
+                    bounds.Width * scale,
+                    bounds.Height * scale);
+                var scaleHandle = new Vector2(
+                    (float)(screenBounds.X + screenBounds.Width + 10),
+                    (float)(screenBounds.Y + screenBounds.Height + 10));
+                var rotateHandle = new Vector2(
+                    (float)(screenBounds.X + (screenBounds.Width / 2)),
+                    (float)(screenBounds.Y - 24));
+                session.DrawRectangle(screenBounds, LassoColor, 1f);
+                session.DrawLine(
+                    new Vector2((float)(screenBounds.X + (screenBounds.Width / 2)), (float)screenBounds.Y),
+                    rotateHandle,
+                    LassoColor,
+                    1.5f);
+                session.FillCircle(rotateHandle, 6f, LassoColor);
+                session.FillRectangle(
+                    scaleHandle.X - 6,
+                    scaleHandle.Y - 6,
+                    12,
+                    12,
+                    LassoColor);
+            }
         }
 
         if (_lassoPoints.Count >= 2)
@@ -481,13 +551,15 @@ public sealed partial class EditPagePage : Page
         bool selected,
         float offsetX,
         float offsetY,
-        float scale)
+        float scale,
+        Vector2 screenOffset,
+        Func<RecordedPoint, RecordedPoint>? previewTransform = null)
     {
         Vector2? previous = null;
         var drawing = false;
         foreach (var point in stroke.Points)
         {
-            var mapped = Map(point, offsetX, offsetY, scale);
+            var mapped = Map(previewTransform?.Invoke(point) ?? point, offsetX, offsetY, scale) + screenOffset;
             if (point.Phase == RecordedPointPhase.Begin)
             {
                 previous = mapped;
@@ -521,9 +593,72 @@ public sealed partial class EditPagePage : Page
     {
         _dragStart = e.GetCurrentPoint(Canvas).Position;
         _dragCurrent = _dragStart;
-        _dragging = true;
         _erasing = EraserButton.IsChecked == true;
-        _hasSelectionRect = !_erasing && LassoButton.IsChecked != true;
+        var lasso = LassoButton.IsChecked == true;
+
+        if (!_erasing && !lasso && _selected.Count > 0)
+        {
+            var (scale, offsetX, offsetY) = GetTransform((float)Canvas.ActualWidth, (float)Canvas.ActualHeight);
+            var notePoint = ScreenToNote(_dragStart, scale, offsetX, offsetY);
+            var bounds = GetSelectionBounds();
+            if (!bounds.IsEmpty)
+            {
+                var screenBounds = new Rect(
+                    offsetX + (bounds.X * scale),
+                    offsetY + (bounds.Y * scale),
+                    bounds.Width * scale,
+                    bounds.Height * scale);
+                var scaleHandle = new Point(screenBounds.X + screenBounds.Width + 10, screenBounds.Y + screenBounds.Height + 10);
+                var rotateHandle = new Point(screenBounds.X + (screenBounds.Width / 2), screenBounds.Y - 24);
+                _transformCenter = new SelectionPoint(
+                    bounds.X + (bounds.Width / 2),
+                    bounds.Y + (bounds.Height / 2));
+                var noteSelection = new SelectionPoint(notePoint.X, notePoint.Y);
+
+                if (Distance(_dragStart, scaleHandle) <= 14)
+                {
+                    _scalingSelection = true;
+                    _transformStartDistance = Math.Max(1, Distance(noteSelection, _transformCenter));
+                    _dragging = true;
+                    _hasSelectionRect = false;
+                    Canvas.CapturePointer(e.Pointer);
+                    Canvas.Invalidate();
+                    e.Handled = true;
+                    return;
+                }
+
+                if (Distance(_dragStart, rotateHandle) <= 14)
+                {
+                    _rotatingSelection = true;
+                    _transformStartAngle = Math.Atan2(
+                        notePoint.Y - _transformCenter.Y,
+                        notePoint.X - _transformCenter.X);
+                    _dragging = true;
+                    _hasSelectionRect = false;
+                    Canvas.CapturePointer(e.Pointer);
+                    Canvas.Invalidate();
+                    e.Handled = true;
+                    return;
+                }
+
+                if (Contains(bounds, notePoint))
+                {
+                    _movingSelection = true;
+                    _moveStartNote = notePoint;
+                    _moveDelta = Vector2.Zero;
+                    _dragging = true;
+                    _hasSelectionRect = false;
+                    Canvas.CapturePointer(e.Pointer);
+                    Canvas.Invalidate();
+                    e.Handled = true;
+                    return;
+                }
+            }
+        }
+
+        _dragging = true;
+        _movingSelection = false;
+        _hasSelectionRect = !_erasing && !lasso;
         _selected.Clear();
         _lassoPoints.Clear();
         _eraserPoints.Clear();
@@ -550,7 +685,22 @@ public sealed partial class EditPagePage : Page
         }
 
         _dragCurrent = e.GetCurrentPoint(Canvas).Position;
-        if (_erasing)
+        if (_scalingSelection || _rotatingSelection)
+        {
+            Canvas.Invalidate();
+            e.Handled = true;
+            return;
+        }
+
+        if (_movingSelection)
+        {
+            var (scale, offsetX, offsetY) = GetTransform((float)Canvas.ActualWidth, (float)Canvas.ActualHeight);
+            var currentNote = ScreenToNote(_dragCurrent, scale, offsetX, offsetY);
+            _moveDelta = new Vector2(
+                (float)(currentNote.X - _moveStartNote.X),
+                (float)(currentNote.Y - _moveStartNote.Y));
+        }
+        else if (_erasing)
         {
             _eraserPoints.Add(_dragCurrent);
         }
@@ -571,6 +721,72 @@ public sealed partial class EditPagePage : Page
         }
 
         _dragCurrent = e.GetCurrentPoint(Canvas).Position;
+        if (_scalingSelection || _rotatingSelection)
+        {
+            var (frameScale, frameOffsetX, frameOffsetY) = GetTransform((float)Canvas.ActualWidth, (float)Canvas.ActualHeight);
+            var currentNote = ScreenToNote(_dragCurrent, frameScale, frameOffsetX, frameOffsetY);
+            var wasScaling = _scalingSelection;
+            var wasRotating = _rotatingSelection;
+            _scalingSelection = false;
+            _rotatingSelection = false;
+            _dragging = false;
+            _hasSelectionRect = false;
+            Canvas.ReleasePointerCapture(e.Pointer);
+
+            if (wasScaling)
+            {
+                var factor = Distance(
+                    new SelectionPoint(currentNote.X, currentNote.Y),
+                    _transformCenter) / _transformStartDistance;
+                if (factor > 0.01)
+                {
+                    TransformSelection((point, center) => ScalePoint(point, center, factor), _transformCenter);
+                }
+            }
+            else if (wasRotating)
+            {
+                var angle = Math.Atan2(
+                    currentNote.Y - _transformCenter.Y,
+                    currentNote.X - _transformCenter.X) - _transformStartAngle;
+                TransformSelection((point, center) => Rotate(point, center, angle), _transformCenter);
+            }
+
+            e.Handled = true;
+            return;
+        }
+
+        if (_movingSelection)
+        {
+            var moved = _moveDelta;
+            _movingSelection = false;
+            _dragging = false;
+            _hasSelectionRect = false;
+            Canvas.ReleasePointerCapture(e.Pointer);
+            if (_document is not null
+                && (moved.X != 0 || moved.Y != 0)
+                && _selected.Count > 0
+                && BeginLayerEdit())
+            {
+                var ids = SelectedStrokeIds();
+                SelectionOperations.Transform(
+                    _document,
+                    ids,
+                    point =>
+                    {
+                        var note = ToNote(point);
+                        return FromNote(point, new SelectionPoint(note.X + moved.X, note.Y + moved.Y));
+                    });
+                RebuildStrokes(ids);
+                RefreshLayerList();
+                UpdateButtons();
+                UpdateInfo();
+                Canvas.Invalidate();
+            }
+
+            e.Handled = true;
+            return;
+        }
+
         _dragging = false;
         _hasSelectionRect = false;
         var lassoPoints = _lassoPoints.ToList();
@@ -615,6 +831,7 @@ public sealed partial class EditPagePage : Page
             }
 
             _lassoPoints.Clear();
+            LassoButton.IsChecked = false;
         }
         else
         {
@@ -664,6 +881,9 @@ public sealed partial class EditPagePage : Page
     {
         _dragging = false;
         _erasing = false;
+        _movingSelection = false;
+        _scalingSelection = false;
+        _rotatingSelection = false;
         _hasSelectionRect = false;
         _lassoPoints.Clear();
         _eraserPoints.Clear();
@@ -704,6 +924,54 @@ public sealed partial class EditPagePage : Page
         return new Rect(x, y, Math.Abs(a.X - b.X), Math.Abs(a.Y - b.Y));
     }
 
+    private Rect GetSelectionBounds()
+    {
+        if (_selected.Count == 0)
+        {
+            return Rect.Empty;
+        }
+
+        var minX = double.MaxValue;
+        var minY = double.MaxValue;
+        var maxX = double.MinValue;
+        var maxY = double.MinValue;
+        foreach (var index in _selected)
+        {
+            if (index < 0 || index >= _strokes.Count)
+            {
+                continue;
+            }
+
+            var bounds = GetBounds(_strokes[index]);
+            minX = Math.Min(minX, bounds.X);
+            minY = Math.Min(minY, bounds.Y);
+            maxX = Math.Max(maxX, bounds.X + bounds.Width);
+            maxY = Math.Max(maxY, bounds.Y + bounds.Height);
+        }
+
+        return minX == double.MaxValue
+            ? Rect.Empty
+            : new Rect(minX, minY, maxX - minX, maxY - minY);
+    }
+
+    private static double Distance(Point a, Point b)
+    {
+        return Math.Sqrt(Math.Pow(a.X - b.X, 2) + Math.Pow(a.Y - b.Y, 2));
+    }
+
+    private static double Distance(SelectionPoint point, SelectionPoint center)
+    {
+        return Math.Sqrt(Math.Pow(point.X - center.X, 2) + Math.Pow(point.Y - center.Y, 2));
+    }
+
+    private static bool Contains(Rect rect, Point point)
+    {
+        return point.X >= rect.X
+            && point.X <= rect.X + rect.Width
+            && point.Y >= rect.Y
+            && point.Y <= rect.Y + rect.Height;
+    }
+
     private static Rect GetBounds(EditableStroke stroke)
     {
         var minX = double.MaxValue;
@@ -731,19 +999,175 @@ public sealed partial class EditPagePage : Page
             && a.Y + a.Height > b.Y;
     }
 
+    private IReadOnlyList<string> SelectedStrokeIds()
+    {
+        return _selected
+            .Where(index => index >= 0 && index < _strokeRefs.Count)
+            .Select(index => _strokeRefs[index].Stroke.Id)
+            .ToList();
+    }
+
+    private void CopySelection_Click(object sender, RoutedEventArgs e)
+    {
+        if (_document is null)
+        {
+            return;
+        }
+
+        var ids = SelectedStrokeIds();
+        if (ids.Count == 0)
+        {
+            return;
+        }
+
+        _strokeClipboard = SelectionOperations.Copy(_document, ids);
+        InfoText.Text = $"Copied {_strokeClipboard.Count} stroke(s).";
+        UpdateButtons();
+    }
+
+    private void CutSelection_Click(object sender, RoutedEventArgs e)
+    {
+        if (_document is null || !BeginLayerEdit())
+        {
+            return;
+        }
+
+        var ids = SelectedStrokeIds();
+        _strokeClipboard = SelectionOperations.Copy(_document, ids);
+        SelectionOperations.Delete(_document, ids);
+        RebuildStrokes();
+        RefreshLayerList();
+        UpdateButtons();
+        UpdateInfo();
+        Canvas.Invalidate();
+    }
+
+    private void PasteSelection_Click(object sender, RoutedEventArgs e)
+    {
+        if (_document is null || _strokeClipboard is null || !BeginLayerEdit())
+        {
+            return;
+        }
+
+        var layerId = _selectedLayerId
+            ?? _document.Layers.OrderBy(layer => layer.SortOrder).FirstOrDefault()?.Id;
+        if (layerId is null)
+        {
+            _undo.Pop();
+            return;
+        }
+
+        SelectionOperations.Paste(_document, layerId, _strokeClipboard);
+        RebuildStrokes();
+        RefreshLayerList(layerId);
+        UpdateButtons();
+        UpdateInfo();
+        Canvas.Invalidate();
+    }
+
+    private void TransformSelection(
+        Func<SelectionPoint, SelectionPoint, SelectionPoint> transform,
+        SelectionPoint? centerOverride = null)
+    {
+        if (_document is null || _selected.Count == 0 || !BeginLayerEdit())
+        {
+            return;
+        }
+
+        var ids = SelectedStrokeIds();
+        var notePoints = _strokeRefs
+            .Where((_, index) => _selected.Contains(index))
+            .SelectMany(item => item.Stroke.Points)
+            .Select(ToNote)
+            .ToList();
+        var center = centerOverride ?? new SelectionPoint(
+            notePoints.Average(point => point.X),
+            notePoints.Average(point => point.Y));
+
+        SelectionOperations.Transform(
+            _document,
+            ids,
+            point => FromNote(point, transform(ToNote(point), center)));
+        RebuildStrokes(ids);
+        RefreshLayerList();
+        UpdateButtons();
+        UpdateInfo();
+        Canvas.Invalidate();
+    }
+
+    private (double Factor, double Angle) GetPreviewTransform(
+        float scale,
+        float offsetX,
+        float offsetY)
+    {
+        if (!_scalingSelection && !_rotatingSelection)
+        {
+            return (1, 0);
+        }
+
+        var currentPoint = ScreenToNote(_dragCurrent, scale, offsetX, offsetY);
+        var currentNote = new SelectionPoint(currentPoint.X, currentPoint.Y);
+        if (_scalingSelection)
+        {
+            var factor = Distance(currentNote, _transformCenter) / _transformStartDistance;
+            return (Math.Max(0.01, factor), 0);
+        }
+
+        var angle = Math.Atan2(
+            currentNote.Y - _transformCenter.Y,
+            currentNote.X - _transformCenter.X) - _transformStartAngle;
+        return (1, angle);
+    }
+
+    private static SelectionPoint ToNote(RecordedPoint point)
+    {
+        return new SelectionPoint(RawMaxY - point.Y, point.X);
+    }
+
+    private static RecordedPoint FromNote(RecordedPoint original, SelectionPoint point)
+    {
+        return original with
+        {
+            X = (ushort)Math.Clamp(point.Y, 0, RawMaxX),
+            Y = (ushort)Math.Clamp(RawMaxY - point.X, 0, RawMaxY)
+        };
+    }
+
+    private static SelectionPoint ScalePoint(SelectionPoint point, SelectionPoint center, double factor)
+    {
+        return new SelectionPoint(
+            center.X + ((point.X - center.X) * factor),
+            center.Y + ((point.Y - center.Y) * factor));
+    }
+
+    private static SelectionPoint Rotate(SelectionPoint point, SelectionPoint center, double angle)
+    {
+        var dx = point.X - center.X;
+        var dy = point.Y - center.Y;
+        var cos = Math.Cos(angle);
+        var sin = Math.Sin(angle);
+        return new SelectionPoint(
+            center.X + (dx * cos) - (dy * sin),
+            center.Y + (dx * sin) + (dy * cos));
+    }
+
     private void UpdateButtons()
     {
+        var hasSelection = _selected.Count > 0;
         UndoButton.IsEnabled = _undo.Count > 0;
         RedoButton.IsEnabled = _redo.Count > 0;
-        DeleteButton.IsEnabled = _selected.Count > 0;
+        DeleteButton.IsEnabled = hasSelection;
         SaveButton.IsEnabled = _strokes.Count > 0;
+        CutSelectionButton.IsEnabled = hasSelection;
+        CopySelectionButton.IsEnabled = hasSelection;
+        PasteSelectionButton.IsEnabled = _strokeClipboard is not null;
     }
 
     private void UpdateInfo()
     {
         InfoText.Text =
             $"{_strokes.Count} strokes | {_selected.Count} selected | " +
-            "drag a rectangle to select; click to select nearby strokes";
+            "drag a rectangle to select; drag selection to move; corner scales; top circle rotates";
     }
 }
 
@@ -759,3 +1183,24 @@ public sealed class LayerListItem
 
     public override string ToString() => DisplayName;
 }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

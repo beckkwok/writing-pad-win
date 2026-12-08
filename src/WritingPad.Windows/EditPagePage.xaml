@@ -147,11 +147,39 @@
                             Content="Hide"
                             IsEnabled="False" />
                     </StackPanel>
+
+                    <TextBlock
+                        Margin="0,8,0,0"
+                        FontWeight="SemiBold"
+                        Text="Selection" />
+                    <StackPanel Orientation="Horizontal" Spacing="4">
+                        <Button
+                            x:Name="CutSelectionButton"
+                            Click="CutSelection_Click"
+                            Content="Cut"
+                            IsEnabled="False" />
+                        <Button
+                            x:Name="CopySelectionButton"
+                            Click="CopySelection_Click"
+                            Content="Copy"
+                            IsEnabled="False" />
+                        <Button
+                            x:Name="PasteSelectionButton"
+                            Click="PasteSelection_Click"
+                            Content="Paste"
+                            IsEnabled="False" />
+                    </StackPanel>
+                    <TextBlock
+                        Margin="0,4,0,0"
+                        Foreground="#666666"
+                        Text="Select strokes, then drag the square to scale or the top circle to rotate." />
                 </StackPanel>
             </Border>
         </Grid>
     </Grid>
 </Page>
+
+
 
 
 
