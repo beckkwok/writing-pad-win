@@ -55,9 +55,6 @@
                     Click="SelectAll_Click"
                     Content="Select all" />
                 <Button
-                    Click="ReviewImport_Click"
-                    Content="Review import" />
-                <Button
                     Click="LiveMode_Click"
                     Content="Live Mode" />
             </StackPanel>

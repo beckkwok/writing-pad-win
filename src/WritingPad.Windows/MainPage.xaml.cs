@@ -3,6 +3,7 @@ using Microsoft.Graphics.Canvas;
 using Microsoft.Graphics.Canvas.UI.Xaml;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Navigation;
 using Windows.UI;
 using WritingPad.Core.Live;
 using WritingPad.Core.Pages;
@@ -43,6 +44,9 @@ public sealed partial class MainPage : Page
     private List<LoadedSegment> _mergedSegments = [];
     private List<LoadedSegment> _separateSegments = [];
     private bool _pendingDecision;
+    private SyncReviewRequest? _reviewRequest;
+    private Queue<LoadedSegment> _reviewQueue = new();
+    private string? _lastReviewPageId;
 
     public MainPage()
     {
@@ -50,9 +54,20 @@ public sealed partial class MainPage : Page
         Loaded += OnLoaded;
     }
 
+    protected override void OnNavigatedTo(NavigationEventArgs e)
+    {
+        base.OnNavigatedTo(e);
+        _reviewRequest = e.Parameter as SyncReviewRequest;
+    }
+
     private async void OnLoaded(object sender, RoutedEventArgs e)
     {
         await InitializeAsync();
+        if (_reviewRequest is not null)
+        {
+            BeginReview();
+            return;
+        }
 
         var arguments = Environment.GetCommandLineArgs();
         if (arguments.Any(arg => arg.Equals("--export-previews", StringComparison.OrdinalIgnoreCase)))
@@ -60,6 +75,67 @@ public sealed partial class MainPage : Page
             await ExportPngAsync("merged.png", _mergedSegments);
             await ExportPngAsync("separate.png", _separateSegments);
         }
+    }
+
+    private void BeginReview()
+    {
+        _reviewQueue.Clear();
+        _lastReviewPageId = null;
+        foreach (var segmentId in _reviewRequest?.SegmentIds ?? [])
+        {
+            var segment = _segments.FirstOrDefault(item => item.Info.Id == segmentId);
+            if (segment is not null)
+            {
+                _reviewQueue.Enqueue(segment);
+            }
+        }
+
+        ReviewNext();
+    }
+
+    private void ReviewNext()
+    {
+        if (_reviewQueue.Count == 0)
+        {
+            Frame.Navigate(typeof(LibraryPage));
+            return;
+        }
+
+        _latest = _reviewQueue.Dequeue();
+        _separateSegments = [_latest];
+        _candidatePage = _lastReviewPageId is null
+            ? null
+            : _pageStore.Pages.FirstOrDefault(page => page.Id == _lastReviewPageId);
+
+        if (_candidatePage is null)
+        {
+            var previous = _segments
+                .Where(item => item.Info.Id != _latest.Info.Id
+                    && item.Info.ReceivedAt < _latest.Info.ReceivedAt)
+                .OrderByDescending(item => item.Info.ReceivedAt)
+                .FirstOrDefault();
+            _candidatePage = previous is null
+                ? null
+                : _pageStore.FindPageForSegment(previous.Info.Id);
+        }
+
+        _previous = null;
+        _mergedSegments = _candidatePage is null
+            ? [_latest]
+            : ResolveSegments(_candidatePage.SegmentIds);
+        if (_mergedSegments.All(segment => segment.Info.Id != _latest.Info.Id))
+        {
+            _mergedSegments.Add(_latest);
+        }
+
+        _pendingDecision = true;
+        InfoText.Text =
+            $"Review import {_reviewQueue.Count + 1} remaining | " +
+            (_candidatePage is null
+                ? "no previous page; save as new page"
+                : $"merge into page {_candidatePage.Id[..8]}");
+        UpdateButtons();
+        InvalidateCanvases();
     }
 
     private async void Reload_Click(object sender, RoutedEventArgs e)
@@ -101,6 +177,7 @@ public sealed partial class MainPage : Page
 
         await _pageStore.SaveAsync(_pagesPath);
         _pendingDecision = false;
+        _lastReviewPageId = _candidatePage.Id;
         _mergedSegments = ResolveSegments(_candidatePage.SegmentIds);
         _separateSegments = [_latest];
         InfoText.Text =
@@ -108,6 +185,7 @@ public sealed partial class MainPage : Page
             $"{_mergedSegments.Count} segments | {_mergedSegments.Sum(s => s.Page.Points.Count)} points";
         UpdateButtons();
         InvalidateCanvases();
+        if (_reviewRequest is not null) ReviewNext();
     }
 
     private async void Keep_Click(object sender, RoutedEventArgs e)
@@ -120,6 +198,7 @@ public sealed partial class MainPage : Page
         _candidatePage = _pageStore.CreatePage(_latest.Info.Id, DateTimeOffset.UtcNow);
         await _pageStore.SaveAsync(_pagesPath);
         _pendingDecision = false;
+        _lastReviewPageId = _candidatePage.Id;
         _mergedSegments = ResolveSegments(_candidatePage.SegmentIds);
         _separateSegments = [_latest];
         InfoText.Text =
@@ -127,6 +206,7 @@ public sealed partial class MainPage : Page
             $"{_separateSegments.Sum(s => s.Page.Points.Count)} points";
         UpdateButtons();
         InvalidateCanvases();
+        if (_reviewRequest is not null) ReviewNext();
     }
 
     private async void ExportMerged_Click(object sender, RoutedEventArgs e)
@@ -448,5 +528,7 @@ public sealed partial class MainPage : Page
 
     private sealed record LoadedSegment(ImportSegment Info, RecordedPage Page);
 }
+
+public sealed record SyncReviewRequest(IReadOnlyList<string> SegmentIds);
 
 

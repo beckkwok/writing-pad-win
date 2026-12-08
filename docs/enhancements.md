@@ -48,7 +48,7 @@ Notebooks are **not required for POC 0005**. POC 0005 uses a flat page library.
 
 - Lasso/freeform selection.
 - Eraser.
-- Point-level editing.
+- Point-level editing (deferred from the first free version; issue #48).
 - Layer list and layer operations.
 - In-place save.
 - Cut/copy/paste and selection transforms.
@@ -95,6 +95,7 @@ Requirements:
 
 - Test coverage gaps are tracked in `docs/test-backlog.md`.
 - Missing unit tests are to be addressed after the feature POC sequence is complete.
+
 
 
 
