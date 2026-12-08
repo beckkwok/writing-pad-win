@@ -346,7 +346,7 @@ public sealed partial class EditPagePage : Page
         Canvas.Invalidate();
     }
 
-    private void RebuildStrokes()
+    private void RebuildStrokes(IReadOnlyCollection<string>? keepSelectedIds = null)
     {
         _strokes.Clear();
         _strokeRefs.Clear();
@@ -362,6 +362,10 @@ public sealed partial class EditPagePage : Page
             {
                 _strokes.Add(new EditableStroke(stroke.Points));
                 _strokeRefs.Add((layer, stroke));
+                if (keepSelectedIds is not null && keepSelectedIds.Contains(stroke.Id))
+                {
+                    _selected.Add(_strokes.Count - 1);
+                }
             }
         }
     }
@@ -772,7 +776,7 @@ public sealed partial class EditPagePage : Page
                         var note = ToNote(point);
                         return FromNote(point, new SelectionPoint(note.X + moved.X, note.Y + moved.Y));
                     });
-                RebuildStrokes();
+                RebuildStrokes(ids);
                 RefreshLayerList();
                 UpdateButtons();
                 UpdateInfo();
@@ -1083,7 +1087,7 @@ public sealed partial class EditPagePage : Page
             _document,
             ids,
             point => FromNote(point, transform(ToNote(point), center)));
-        RebuildStrokes();
+        RebuildStrokes(ids);
         RefreshLayerList();
         UpdateButtons();
         UpdateInfo();
@@ -1178,6 +1182,7 @@ public sealed class LayerListItem
 
     public override string ToString() => DisplayName;
 }
+
 
 
 
