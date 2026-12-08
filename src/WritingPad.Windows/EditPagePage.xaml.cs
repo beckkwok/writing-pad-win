@@ -827,6 +827,7 @@ public sealed partial class EditPagePage : Page
             }
 
             _lassoPoints.Clear();
+            LassoButton.IsChecked = false;
         }
         else
         {
@@ -1177,6 +1178,7 @@ public sealed class LayerListItem
 
     public override string ToString() => DisplayName;
 }
+
 
 
 
