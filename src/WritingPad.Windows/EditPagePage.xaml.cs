@@ -553,6 +553,10 @@ public sealed partial class EditPagePage : Page
         {
             Frame.GoBack();
         }
+        else
+        {
+            Frame.Navigate(typeof(PagePreviewPage), _page.Id);
+        }
     }
 
     private async void SaveAsNewPage_Click(object sender, RoutedEventArgs e)
@@ -1416,34 +1420,3 @@ public sealed class LayerListItem
 
     public override string ToString() => DisplayName;
 }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
