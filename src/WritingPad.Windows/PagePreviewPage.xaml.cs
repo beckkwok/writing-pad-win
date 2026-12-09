@@ -14,6 +14,7 @@ public sealed partial class PagePreviewPage : Page
     private string? _pageId;
     private IReadOnlyList<LoadedSegment> _segments = [];
     private PageDefinition? _pageDefinition;
+    private IReadOnlyList<EditableTextRecord> _texts = [];
 
     public PagePreviewPage()
     {
@@ -40,6 +41,7 @@ public sealed partial class PagePreviewPage : Page
 
         _pageDefinition = page;
         _segments = catalog.Resolve(page);
+        _texts = await catalog.ResolveTextsAsync(page);
         TitleBox.Text = page.Title;
         TagsBox.Text = string.Join(", ", page.Tags);
         InfoText.Text =
@@ -101,7 +103,7 @@ public sealed partial class PagePreviewPage : Page
         }
 
         var path = Path.Combine(PageCatalog.ExportsDirectory, $"page-{_pageId![..8]}.png");
-        await PageRenderer.RenderPageToPngAsync(_segments, 1400, 900, path);
+        await PageRenderer.RenderPageToPngAsync(_segments, 1400, 900, path, _texts);
         InfoText.Text = $"Exported {path}";
     }
 
@@ -118,7 +120,8 @@ public sealed partial class PagePreviewPage : Page
             1400,
             1900,
             path,
-            CanvasBitmapFileFormat.Jpeg);
+            CanvasBitmapFileFormat.Jpeg,
+            _texts);
         InfoText.Text = $"Exported {path}";
     }
 
@@ -144,7 +147,7 @@ public sealed partial class PagePreviewPage : Page
         }
 
         var path = Path.Combine(PageCatalog.ExportsDirectory, $"page-{_pageId![..8]}.pdf");
-        await PageRenderer.RenderPageToPdfAsync(_segments, 1400, 1900, path);
+        await PageRenderer.RenderPageToPdfAsync(_segments, 1400, 1900, path, _texts);
         InfoText.Text = $"Exported {path}";
     }
 
@@ -165,9 +168,12 @@ public sealed partial class PagePreviewPage : Page
             args.DrawingSession,
             (float)sender.ActualWidth,
             (float)sender.ActualHeight,
-            _segments);
+            _segments,
+            _texts);
     }
 }
+
+
 
 
 

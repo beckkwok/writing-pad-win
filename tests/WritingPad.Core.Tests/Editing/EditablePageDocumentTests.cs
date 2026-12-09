@@ -29,6 +29,27 @@ public sealed class EditablePageDocumentTests
     }
 
     [Fact]
+    public void DeepClone_CopiesTextsAndStrokePoints()
+    {
+        var document = EditablePageFactory.FromPages("page-1", [Page(1)]) with
+        {
+            Texts =
+            [
+                new EditableTextRecord("t1", "hello", 10, 20, 800, "Segoe UI", "#FF000000")
+            ]
+        };
+
+        var clone = document.DeepClone();
+        clone.Texts.Add(new EditableTextRecord("t2", "world", 30, 40, 800, "Segoe UI", "#FF000000"));
+        clone.Layers[0].Strokes[0].Points.Add(new RecordedPoint(9, 9, 1, RecordedPointPhase.Move, 9));
+
+        Assert.Single(document.Texts);
+        Assert.Equal(2, clone.Texts.Count);
+        Assert.Equal(2, document.Layers[0].Strokes[0].Points.Count);
+        Assert.Equal(3, clone.Layers[0].Strokes[0].Points.Count);
+    }
+
+    [Fact]
     public async Task Store_RoundTripsDocument()
     {
         var path = Path.Combine(Path.GetTempPath(), $"writingpad-editable-{Guid.NewGuid():N}.json");
@@ -81,5 +102,3 @@ public sealed class EditablePageDocumentTests
         return page;
     }
 }
-
-

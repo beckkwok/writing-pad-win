@@ -37,6 +37,10 @@
                 Click="Pen_Click"
                 Content="Pen" />
             <ToggleButton
+                x:Name="TextButton"
+                Click="Text_Click"
+                Content="Text" />
+            <ToggleButton
                 x:Name="LassoButton"
                 Click="Lasso_Click"
                 Content="Lasso" />
@@ -82,7 +86,7 @@
                 <canvas:CanvasControl
                     x:Name="Canvas"
                     Draw="Canvas_Draw"
-                    PointerCaptureLost="Canvas_PointerCaptureLost"
+                PointerCaptureLost="Canvas_PointerCaptureLost"
                     PointerMoved="Canvas_PointerMoved"
                     PointerPressed="Canvas_PointerPressed"
                     PointerReleased="Canvas_PointerReleased" />
@@ -185,6 +189,7 @@
         </Grid>
     </Grid>
 </Page>
+
 
 
 
