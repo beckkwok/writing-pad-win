@@ -12,7 +12,6 @@
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
-            <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
         <StackPanel
@@ -113,9 +112,28 @@
                     IsEnabled="False" />
             </StackPanel>
 
-            <TextBlock
-                x:Name="InfoText"
-                Text="Loading pages..." />
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock
+                    x:Name="InfoText"
+                    Text="Loading pages..." />
+                <StackPanel
+                    Grid.Column="1"
+                    Orientation="Horizontal"
+                    Spacing="12">
+                    <TextBlock
+                        x:Name="ConnectionStatusText"
+                        Foreground="#555555"
+                        Text="Slate not connected." />
+                    <TextBlock
+                        x:Name="BatteryStatusText"
+                        Foreground="#555555"
+                        Text="Battery: unknown" />
+                </StackPanel>
+            </Grid>
         </StackPanel>
 
         <Grid Grid.Row="1" Margin="16">
@@ -161,27 +179,6 @@
                 Visibility="Collapsed" />
         </Grid>
 
-        <Border
-            Grid.Row="2"
-            Padding="16,8"
-            Background="#11000000"
-            BorderBrush="#22000000"
-            BorderThickness="0,1,0,0">
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-                <TextBlock
-                    x:Name="ConnectionStatusText"
-                    Foreground="#555555"
-                    Text="Slate not connected." />
-                <TextBlock
-                    x:Name="BatteryStatusText"
-                    Grid.Column="1"
-                    Foreground="#555555"
-                    Text="Battery: unknown" />
-            </Grid>
-        </Border>
     </Grid>
 </Page>
+

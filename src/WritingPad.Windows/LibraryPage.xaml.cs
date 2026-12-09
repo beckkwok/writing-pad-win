@@ -570,7 +570,7 @@ public sealed partial class LibraryPage : Page
         {
             var result = await service.SyncAllAsync(address);
             BatteryStatusService.Current.Set(result.Battery);
-            if (result.Segments.Count > 0)
+            if (result.Imported > 0 && result.Segments.Count > 0)
             {
                 ConnectionStatusService.Current.Reset();
                 Frame.Navigate(
@@ -626,3 +626,4 @@ public sealed class PageCardItem
     public string Title { get; set; } = string.Empty;
     public string Detail { get; set; } = string.Empty;
 }
+
