@@ -29,7 +29,7 @@ internal static class PageRenderer
         session.Clear(Color.FromArgb(255, 255, 255, 255));
 
         var allPoints = segments.SelectMany(segment => segment.Page.Points).ToList();
-        if (allPoints.Count == 0)
+        if (allPoints.Count == 0 && (texts is null || texts.Count == 0))
         {
             return;
         }
@@ -47,6 +47,16 @@ internal static class PageRenderer
             minY = Math.Min(minY, noteY);
             maxX = Math.Max(maxX, noteX);
             maxY = Math.Max(maxY, noteY);
+        }
+
+        foreach (var text in texts ?? [])
+        {
+            var textWidth = Math.Max(1, text.Text.Length * text.FontSize * 0.6);
+            var textHeight = text.FontSize * 1.2;
+            minX = (float)Math.Min(minX, text.X);
+            minY = (float)Math.Min(minY, text.Y);
+            maxX = (float)Math.Max(maxX, text.X + textWidth);
+            maxY = (float)Math.Max(maxY, text.Y + textHeight);
         }
 
         var contentWidth = Math.Max(1f, maxX - minX);
@@ -231,6 +241,7 @@ internal static class PageRenderer
             offsetY + ((float)noteY * scale));
     }
 }
+
 
 
 
