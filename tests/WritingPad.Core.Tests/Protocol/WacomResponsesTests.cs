@@ -24,6 +24,36 @@ public sealed class WacomResponsesTests
         Assert.Equal(code, actual);
     }
 
+    [Theory]
+    [InlineData(new byte[] { 0xBA, 0x02, 0x4C, 0x00 }, 76, false)]
+    [InlineData(new byte[] { 0xBA, 0x02, 0x4C, 0x01 }, 76, true)]
+    [InlineData(new byte[] { 0xBA, 0x01, 0x55 }, 85, null)]
+    public void TryParseBatteryState_ReadsLevelAndCharging(byte[] frame, byte level, bool? charging)
+    {
+        var found = WacomResponses.TryParseBatteryState(frame, out var reading);
+
+        Assert.True(found);
+        Assert.Equal(level, reading.Level);
+        Assert.Equal(charging, reading.IsCharging);
+    }
+
+    [Fact]
+    public void TryParseBatteryState_ReadsBatteryEvent()
+    {
+        var found = WacomResponses.TryParseBatteryState([0xF1, 0x02, 0x1F, 0x01], out var reading);
+
+        Assert.True(found);
+        Assert.Equal(31, reading.Level);
+        Assert.True(reading.IsCharging);
+    }
+
+    [Fact]
+    public void TryParseBatteryState_RejectsMalformedFrames()
+    {
+        Assert.False(WacomResponses.TryParseBatteryState([0xBA, 0x02, 0x65, 0x00], out _));
+        Assert.False(WacomResponses.TryParseBatteryState([0xBA, 0x03, 0x4C, 0x00], out _));
+    }
+
     [Fact]
     public void TryParseFileCount_ReadsLittleEndianCount()
     {

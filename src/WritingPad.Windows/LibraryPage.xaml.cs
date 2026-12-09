@@ -27,7 +27,54 @@ public sealed partial class LibraryPage : Page
     {
         InitializeComponent();
         SortBox.SelectedIndex = 0;
-        Loaded += async (_, _) => await LoadAsync();
+        Loaded += LibraryPage_Loaded;
+        Unloaded += LibraryPage_Unloaded;
+    }
+
+    private async void LibraryPage_Loaded(object sender, RoutedEventArgs e)
+    {
+        ConnectionStatusService.Current.Changed += OnConnectionStatusChanged;
+        BatteryStatusService.Current.Changed += OnBatteryChanged;
+        UpdateStatusBar();
+        await LoadAsync();
+    }
+
+    private void LibraryPage_Unloaded(object sender, RoutedEventArgs e)
+    {
+        ConnectionStatusService.Current.Changed -= OnConnectionStatusChanged;
+        BatteryStatusService.Current.Changed -= OnBatteryChanged;
+    }
+
+    private void OnConnectionStatusChanged(ConnectionStatus status)
+    {
+        DispatcherQueue.TryEnqueue(UpdateStatusBar);
+    }
+
+    private void OnBatteryChanged()
+    {
+        DispatcherQueue.TryEnqueue(UpdateStatusBar);
+    }
+
+    private void UpdateStatusBar()
+    {
+        ConnectionStatusText.Text = ConnectionStatusService.Current.Status.Message;
+        var reading = BatteryStatusService.Current.Reading;
+        if (reading is null)
+        {
+            BatteryStatusText.Text = "Battery: unknown";
+            return;
+        }
+
+        var charging = reading.Value.IsCharging switch
+        {
+            true => " · Charging",
+            false => " · Not charging",
+            _ => string.Empty
+        };
+        var updated = BatteryStatusService.Current.UpdatedAt is { } timestamp
+            ? $" (last read {timestamp.LocalDateTime:HH:mm})"
+            : string.Empty;
+        BatteryStatusText.Text = $"Battery: {reading.Value.Level}%{charging}{updated}";
     }
 
     private async Task LoadAsync()
@@ -516,10 +563,13 @@ public sealed partial class LibraryPage : Page
             DispatcherQueue.TryEnqueue(() => InfoText.Text = message);
         service.StateChanged += status =>
             DispatcherQueue.TryEnqueue(() => ConnectionStatusService.Current.Set(status));
+        service.BatteryChanged += reading =>
+            DispatcherQueue.TryEnqueue(() => BatteryStatusService.Current.Set(reading));
 
         try
         {
             var result = await service.SyncAllAsync(address);
+            BatteryStatusService.Current.Set(result.Battery);
             if (result.Segments.Count > 0)
             {
                 ConnectionStatusService.Current.Reset();
@@ -576,24 +626,3 @@ public sealed class PageCardItem
     public string Title { get; set; } = string.Empty;
     public string Detail { get; set; } = string.Empty;
 }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
