@@ -33,6 +33,10 @@
                 Content="Redo"
                 IsEnabled="False" />
             <ToggleButton
+                x:Name="PenButton"
+                Click="Pen_Click"
+                Content="Pen" />
+            <ToggleButton
                 x:Name="LassoButton"
                 Click="Lasso_Click"
                 Content="Lasso" />
@@ -181,6 +185,7 @@
         </Grid>
     </Grid>
 </Page>
+
 
 
 
