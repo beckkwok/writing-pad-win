@@ -9,6 +9,8 @@ public readonly record struct UploadEnded(uint Crc32);
 
 public readonly record struct ParameterValue(ushort ParameterId, uint Value);
 
+public readonly record struct BatteryReading(byte Level, bool? IsCharging);
+
 public static class WacomResponses
 {
     public const byte TagAckNack = 0xB3;
@@ -18,6 +20,8 @@ public static class WacomResponses
     public const byte TagFileCount = 0xC2;
     public const byte TagFileInfo = 0xCF;
     public const byte TagFileUpload = 0xC8;
+    public const byte TagBatteryState = 0xBA;
+    public const byte TagBatteryEvent = 0xF1;
 
     public static bool TryParseDeviceName(ReadOnlySpan<byte> frame, out string name)
     {
@@ -54,6 +58,41 @@ public static class WacomResponses
         value = new ParameterValue(
             BinaryPrimitives.ReadUInt16LittleEndian(frame[2..4]),
             BinaryPrimitives.ReadUInt32LittleEndian(frame[4..8]));
+        return true;
+    }
+
+    public static bool TryParseBatteryState(ReadOnlySpan<byte> frame, out BatteryReading reading)
+    {
+        reading = default;
+        if (frame.Length < 3)
+        {
+            return false;
+        }
+
+        if (frame[0] == TagBatteryEvent)
+        {
+            if (frame.Length != 4 || frame[1] != 0x02 || frame[2] > 100)
+            {
+                return false;
+            }
+
+            reading = new BatteryReading(frame[2], frame[3] != 0);
+            return true;
+        }
+
+        if (frame[0] != TagBatteryState || frame[1] != frame.Length - 2)
+        {
+            return false;
+        }
+
+        if (frame[1] is < 1 or > 2 || frame[2] > 100)
+        {
+            return false;
+        }
+
+        reading = new BatteryReading(
+            frame[2],
+            frame[1] == 0x02 ? frame[3] != 0 : null);
         return true;
     }
 

@@ -30,7 +30,8 @@ internal sealed record SlateSyncResult(
     int Imported,
     int Skipped,
     int Failed,
-    IReadOnlyList<SlateImportedSegment> Segments);
+    IReadOnlyList<SlateImportedSegment> Segments,
+    BatteryReading? Battery);
 
 internal sealed class SlateSyncService : IAsyncDisposable
 {
@@ -38,6 +39,8 @@ internal sealed class SlateSyncService : IAsyncDisposable
     private static readonly Guid CommandWriteUuid = Guid.Parse("6e400002-b5a3-f393-e0a9-e50e24dcca9e");
     private static readonly Guid CommandNotifyUuid = Guid.Parse("6e400003-b5a3-f393-e0a9-e50e24dcca9e");
     private static readonly Guid RecordingServiceUuid = Guid.Parse("ffee0001-bbaa-9988-7766-554433221100");
+    private static readonly Guid BatteryServiceUuid = Guid.Parse("0000180f-0000-1000-8000-00805f9b34fb");
+    private static readonly Guid BatteryLevelUuid = Guid.Parse("00002a19-0000-1000-8000-00805f9b34fb");
     private static readonly Guid RecordingNotifyUuid = Guid.Parse("ffee0003-bbaa-9988-7766-554433221100");
     private static readonly Guid RecordingIndicateUuid = Guid.Parse("ffee0004-bbaa-9988-7766-554433221100");
 
@@ -47,11 +50,13 @@ internal sealed class SlateSyncService : IAsyncDisposable
     private BluetoothLEDevice? _device;
     private GattCharacteristic? _writeCharacteristic;
     private GattCharacteristic? _notifyCharacteristic;
+    private GattCharacteristic? _batteryLevelCharacteristic;
     private GattCharacteristic? _fileNotifyCharacteristic;
     private GattCharacteristic? _fileIndicateCharacteristic;
 
     public event Action<string>? StatusChanged;
     public event Action<ConnectionStatus>? StateChanged;
+    public event Action<BatteryReading>? BatteryChanged;
 
     public async Task<SlateSyncResult> SyncAllAsync(
         ulong address,
@@ -79,6 +84,7 @@ internal sealed class SlateSyncService : IAsyncDisposable
             StateChanged?.Invoke(ConnectionStatus.Authorizing);
             await AuthorizeAsync(cancellationToken);
 
+            var battery = await TryReadBatteryAsync(cancellationToken);
             StateChanged?.Invoke(ConnectionStatus.Connected);
             await SwitchModeAsync(DeviceMode.FileTransfer, cancellationToken);
 
@@ -99,6 +105,7 @@ internal sealed class SlateSyncService : IAsyncDisposable
                 var raw = await DownloadOldestFileAsync(info.Size, cancellationToken);
                 var hash = Convert.ToHexString(SHA256.HashData(raw)).ToLowerInvariant();
                 var rawPath = Path.Combine(PageCatalog.RawImportsDirectory, $"{hash}.bin");
+                var rawExisted = File.Exists(rawPath);
                 Directory.CreateDirectory(PageCatalog.RawImportsDirectory);
 
                 try
@@ -127,7 +134,7 @@ internal sealed class SlateSyncService : IAsyncDisposable
                 }
 
                 var store = await PageStore.LoadAsync(PageCatalog.PagesPath);
-                if (store.FindPageForSegment(hash) is null)
+                if (store.FindPageForSegment(hash) is null && !rawExisted)
                 {
                     imported++;
                     importedSegments.Add(new SlateImportedSegment(
@@ -139,7 +146,7 @@ internal sealed class SlateSyncService : IAsyncDisposable
                 else
                 {
                     skipped++;
-                    Status($"Page {hash[..8]} already exists.");
+                    Status($"Segment {hash[..8]} was already imported.");
                 }
 
                 if (count <= 1)
@@ -160,7 +167,7 @@ internal sealed class SlateSyncService : IAsyncDisposable
                 }
             }
 
-            return new SlateSyncResult(imported, skipped, failed, importedSegments);
+            return new SlateSyncResult(imported, skipped, failed, importedSegments, battery);
         }
         catch (OperationCanceledException)
         {
@@ -235,6 +242,14 @@ internal sealed class SlateSyncService : IAsyncDisposable
         await EnableNotificationsAsync(
             _notifyCharacteristic,
             GattClientCharacteristicConfigurationDescriptorValue.Notify);
+
+        var batteryService = services.Services.FirstOrDefault(service => service.Uuid == BatteryServiceUuid);
+        if (batteryService is not null)
+        {
+            var batteryCharacteristics = await batteryService.GetCharacteristicsAsync(BluetoothCacheMode.Uncached);
+            _batteryLevelCharacteristic = batteryCharacteristics.Characteristics
+                .FirstOrDefault(characteristic => characteristic.Uuid == BatteryLevelUuid);
+        }
 
         var recordingService = services.Services.FirstOrDefault(service => service.Uuid == RecordingServiceUuid)
             ?? throw new SlateSyncException(
@@ -441,6 +456,52 @@ internal sealed class SlateSyncService : IAsyncDisposable
         }
     }
 
+    private async Task<BatteryReading?> TryReadBatteryAsync(CancellationToken cancellationToken)
+    {
+        BatteryReading? reading = null;
+        if (_batteryLevelCharacteristic is not null)
+        {
+            try
+            {
+                var value = await _batteryLevelCharacteristic.ReadValueAsync(BluetoothCacheMode.Uncached);
+                if (value.Status == GattCommunicationStatus.Success)
+                {
+                    CryptographicBuffer.CopyToByteArray(value.Value, out var data);
+                    if (data.Length > 0 && data[0] <= 100)
+                    {
+                        reading = new BatteryReading(data[0], null);
+                    }
+                }
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                Status("Battery level characteristic was unavailable.");
+            }
+        }
+
+        try
+        {
+            var response = await SendAndReadAsync(
+                WacomCommands.GetBatteryState(),
+                TimeSpan.FromSeconds(3),
+                cancellationToken);
+            if (response is not null && WacomResponses.TryParseBatteryState(response, out var wacomReading))
+            {
+                reading = wacomReading;
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            Status($"Battery state unavailable: {exception.Message}");
+        }
+
+        return reading;
+    }
+
     private async Task EnableNotificationsAsync(
         GattCharacteristic characteristic,
         GattClientCharacteristicConfigurationDescriptorValue value)
@@ -507,6 +568,11 @@ internal sealed class SlateSyncService : IAsyncDisposable
     private void OnNotification(GattCharacteristic sender, GattValueChangedEventArgs args)
     {
         CryptographicBuffer.CopyToByteArray(args.CharacteristicValue, out var data);
+        if (WacomResponses.TryParseBatteryState(data, out var battery))
+        {
+            BatteryChanged?.Invoke(battery);
+        }
+
         _notifications.Writer.TryWrite(data);
     }
 
@@ -574,7 +640,3 @@ internal sealed class SlateSyncService : IAsyncDisposable
         return ValueTask.CompletedTask;
     }
 }
-
-
-
-
