@@ -6,6 +6,7 @@ using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Microsoft.UI.Xaml.Navigation;
 using WritingPad.Core.Connectivity;
+using WritingPad.Core.Editing;
 using WritingPad.Core.Pages;
 
 namespace WritingPad_Windows;
@@ -40,6 +41,7 @@ public sealed partial class LibraryPage : Page
         foreach (var page in catalog.Pages.OrderByDescending(page => page.UpdatedAt))
         {
             var segments = catalog.Resolve(page);
+            var texts = await catalog.ResolveTextsAsync(page);
             if (segments.Count == 0)
             {
                 continue;
@@ -55,7 +57,7 @@ public sealed partial class LibraryPage : Page
                     thumbnailFile.Delete();
                 }
 
-                await PageRenderer.RenderPageToPngAsync(segments, 520, 360, thumbnailPath);
+                await PageRenderer.RenderPageToPngAsync(segments, 520, 360, thumbnailPath, texts);
             }
 
             var thumbnail = new BitmapImage(new Uri(thumbnailPath))
@@ -463,7 +465,14 @@ public sealed partial class LibraryPage : Page
             var path = Path.Combine(
                 PageCatalog.ExportsDirectory,
                 $"page-{item.Page.Id[..8]}.png");
-            await PageRenderer.RenderPageToPngAsync(item.Segments, 1400, 900, path);
+            var editable = await EditablePageStore.LoadAsync(
+                Path.Combine(PageCatalog.EditablePagesDirectory, $"{item.Page.Id}.json"));
+            await PageRenderer.RenderPageToPngAsync(
+                item.Segments,
+                1400,
+                900,
+                path,
+                editable?.Texts);
         }
 
         InfoText.Text = $"Exported {selected.Count} page(s)";
@@ -567,6 +576,7 @@ public sealed class PageCardItem
     public string Title { get; set; } = string.Empty;
     public string Detail { get; set; } = string.Empty;
 }
+
 
 
 

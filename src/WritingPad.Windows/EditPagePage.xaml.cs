@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Microsoft.Graphics.Canvas;
+using Microsoft.Graphics.Canvas.Text;
 using Microsoft.Graphics.Canvas.UI.Xaml;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -49,6 +50,9 @@ public sealed partial class EditPagePage : Page
     private string? _selectedLayerId;
     private List<EditableStroke> _strokes = [];
     private bool _penDrawing;
+    private bool _draggingText;
+    private bool _textEditStarted;
+    private string? _selectedTextId;
     private bool _dragging;
     private bool _erasing;
     private bool _movingSelection;
@@ -144,6 +148,12 @@ public sealed partial class EditPagePage : Page
 
     private void Delete_Click(object sender, RoutedEventArgs e)
     {
+        if (TextButton.IsChecked == true && _selectedTextId is not null)
+        {
+            DeleteSelectedText();
+            return;
+        }
+
         if (_selected.Count == 0 || _document is null)
         {
             return;
@@ -494,6 +504,128 @@ public sealed partial class EditPagePage : Page
         Canvas.Invalidate();
     }
 
+    private EditableTextRecord? FindTextAt(SelectionPoint point)
+    {
+        if (_document is null)
+        {
+            return null;
+        }
+
+        return _document.Texts.LastOrDefault(text =>
+        {
+            var width = Math.Max(1, text.Text.Length * text.FontSize * 0.6);
+            var height = text.FontSize * 1.2;
+            return point.X >= text.X
+                && point.X <= text.X + width
+                && point.Y >= text.Y
+                && point.Y <= text.Y + height;
+        });
+    }
+
+    private async Task AddTextAsync(SelectionPoint point)
+    {
+        if (_document is null)
+        {
+            return;
+        }
+
+        var textBox = new TextBox { PlaceholderText = "Text" };
+        var sizeBox = new ComboBox { SelectedIndex = 1 };
+        sizeBox.Items.Add(new ComboBoxItem { Content = "Small", Tag = "800" });
+        sizeBox.Items.Add(new ComboBoxItem { Content = "Medium", Tag = "1200" });
+        sizeBox.Items.Add(new ComboBoxItem { Content = "Large", Tag = "1600" });
+        var colorBox = new ComboBox { SelectedIndex = 0 };
+        colorBox.Items.Add(new ComboBoxItem { Content = "Blue", Tag = "#FF18488C" });
+        colorBox.Items.Add(new ComboBoxItem { Content = "Black", Tag = "#FF000000" });
+        colorBox.Items.Add(new ComboBoxItem { Content = "Red", Tag = "#FFC62828" });
+        var panel = new StackPanel { Spacing = 8 };
+        panel.Children.Add(textBox);
+        panel.Children.Add(sizeBox);
+        panel.Children.Add(colorBox);
+
+        var dialog = new ContentDialog
+        {
+            Title = "Add text",
+            Content = panel,
+            PrimaryButtonText = "Add",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Primary,
+            XamlRoot = XamlRoot
+        };
+
+        if (await dialog.ShowAsync() != ContentDialogResult.Primary
+            || string.IsNullOrWhiteSpace(textBox.Text)
+            || !BeginLayerEdit())
+        {
+            return;
+        }
+
+        var fontSize = double.TryParse(
+            (sizeBox.SelectedItem as ComboBoxItem)?.Tag?.ToString(),
+            out var parsedSize) ? parsedSize : 1200;
+        var color = (colorBox.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "#FF18488C";
+        _document.Texts.Add(new EditableTextRecord(
+            Guid.NewGuid().ToString("N"),
+            textBox.Text.Trim(),
+            point.X,
+            point.Y,
+            fontSize,
+            "Segoe UI",
+            color));
+        UpdateButtons();
+        UpdateInfo();
+        Canvas.Invalidate();
+    }
+
+    private void DeleteSelectedText()
+    {
+        if (_document is null || _selectedTextId is null || !BeginLayerEdit())
+        {
+            return;
+        }
+
+        _document.Texts.RemoveAll(text => text.Id == _selectedTextId);
+        _selectedTextId = null;
+        UpdateButtons();
+        UpdateInfo();
+        Canvas.Invalidate();
+    }
+
+    private static void DrawTexts(
+        CanvasDrawingSession session,
+        IReadOnlyList<EditableTextRecord> texts,
+        float offsetX,
+        float offsetY,
+        float scale)
+    {
+        foreach (var text in texts)
+        {
+            using var format = new CanvasTextFormat
+            {
+                FontFamily = text.FontFamily,
+                FontSize = (float)(text.FontSize * scale),
+                WordWrapping = CanvasWordWrapping.NoWrap
+            };
+            session.DrawText(
+                text.Text,
+                offsetX + ((float)text.X * scale),
+                offsetY + ((float)text.Y * scale),
+                ParseTextColor(text.Color),
+                format);
+        }
+    }
+
+    private static Color ParseTextColor(string value)
+    {
+        var hex = value.TrimStart('#');
+        if (hex.Length == 8 && uint.TryParse(hex, System.Globalization.NumberStyles.HexNumber, null, out var argb))
+        {
+            return Color.FromArgb((byte)(argb >> 24), (byte)(argb >> 16), (byte)(argb >> 8), (byte)argb);
+        }
+
+        return InkColor;
+    }
+
     private void RebuildStrokes(IReadOnlyCollection<string>? keepSelectedIds = null)
     {
         _strokes.Clear();
@@ -613,6 +745,11 @@ public sealed partial class EditPagePage : Page
                 offsetY,
                 scale,
                 Vector2.Zero);
+        }
+
+        if (_document is not null)
+        {
+            DrawTexts(session, _document.Texts, offsetX, offsetY, scale);
         }
 
         var (previewFactor, previewAngle) = GetPreviewTransform(scale, offsetX, offsetY);
@@ -763,6 +900,32 @@ public sealed partial class EditPagePage : Page
         _erasing = EraserButton.IsChecked == true;
         var lasso = LassoButton.IsChecked == true;
 
+        if (TextButton.IsChecked == true && _document is not null)
+        {
+            var (textScale, textOffsetX, textOffsetY) = GetTransform((float)Canvas.ActualWidth, (float)Canvas.ActualHeight);
+            var notePoint = ScreenToNote(_dragStart, textScale, textOffsetX, textOffsetY);
+            var selection = new SelectionPoint(notePoint.X, notePoint.Y);
+            var hit = FindTextAt(selection);
+            if (hit is not null)
+            {
+                _selectedTextId = hit.Id;
+                _draggingText = true;
+                _textEditStarted = false;
+                _dragging = true;
+                _hasSelectionRect = false;
+                Canvas.CapturePointer(e.Pointer);
+                UpdateButtons();
+                Canvas.Invalidate();
+                e.Handled = true;
+                return;
+            }
+
+            _selectedTextId = null;
+            _ = AddTextAsync(selection);
+            e.Handled = true;
+            return;
+        }
+
         if (PenButton.IsChecked == true)
         {
             _penDrawing = true;
@@ -873,6 +1036,31 @@ public sealed partial class EditPagePage : Page
         }
 
         _dragCurrent = e.GetCurrentPoint(Canvas).Position;
+        if (_draggingText)
+        {
+            var (textScale, textOffsetX, textOffsetY) = GetTransform((float)Canvas.ActualWidth, (float)Canvas.ActualHeight);
+            var notePoint = ScreenToNote(_dragCurrent, textScale, textOffsetX, textOffsetY);
+            if (_document is not null && _selectedTextId is not null)
+            {
+                if (!_textEditStarted)
+                {
+                    BeginLayerEdit();
+                    _textEditStarted = true;
+                }
+
+                var text = _document.Texts.FirstOrDefault(item => item.Id == _selectedTextId);
+                if (text is not null)
+                {
+                    var index = _document.Texts.FindIndex(item => item.Id == text.Id);
+                    _document.Texts[index] = text with { X = notePoint.X, Y = notePoint.Y };
+                }
+            }
+
+            Canvas.Invalidate();
+            e.Handled = true;
+            return;
+        }
+
         if (_penDrawing)
         {
             var (penScale, penOffsetX, penOffsetY) = GetTransform((float)Canvas.ActualWidth, (float)Canvas.ActualHeight);
@@ -924,6 +1112,19 @@ public sealed partial class EditPagePage : Page
         }
 
         _dragCurrent = e.GetCurrentPoint(Canvas).Position;
+        if (_draggingText)
+        {
+            _draggingText = false;
+            _dragging = false;
+            _hasSelectionRect = false;
+            Canvas.ReleasePointerCapture(e.Pointer);
+            UpdateButtons();
+            UpdateInfo();
+            Canvas.Invalidate();
+            e.Handled = true;
+            return;
+        }
+
         if (_penDrawing)
         {
             var (penScale, penOffsetX, penOffsetY) = GetTransform((float)Canvas.ActualWidth, (float)Canvas.ActualHeight);
@@ -1089,6 +1290,7 @@ public sealed partial class EditPagePage : Page
         {
             LassoButton.IsChecked = false;
             EraserButton.IsChecked = false;
+            TextButton.IsChecked = false;
         }
     }
 
@@ -1098,6 +1300,7 @@ public sealed partial class EditPagePage : Page
         {
             EraserButton.IsChecked = false;
             PenButton.IsChecked = false;
+            TextButton.IsChecked = false;
         }
     }
 
@@ -1107,6 +1310,22 @@ public sealed partial class EditPagePage : Page
         {
             LassoButton.IsChecked = false;
             PenButton.IsChecked = false;
+            TextButton.IsChecked = false;
+        }
+    }
+
+    private void Text_Click(object sender, RoutedEventArgs e)
+    {
+        if (TextButton.IsChecked == true)
+        {
+            PenButton.IsChecked = false;
+            LassoButton.IsChecked = false;
+            EraserButton.IsChecked = false;
+        }
+        else
+        {
+            _selectedTextId = null;
+            UpdateButtons();
         }
     }
 
@@ -1389,7 +1608,7 @@ public sealed partial class EditPagePage : Page
         var hasSelection = _selected.Count > 0;
         UndoButton.IsEnabled = _undo.Count > 0;
         RedoButton.IsEnabled = _redo.Count > 0;
-        DeleteButton.IsEnabled = hasSelection;
+        DeleteButton.IsEnabled = hasSelection || _selectedTextId is not null;
         SaveButton.IsEnabled = _strokes.Count > 0;
         CutSelectionButton.IsEnabled = hasSelection;
         CopySelectionButton.IsEnabled = hasSelection;
@@ -1416,6 +1635,13 @@ public sealed class LayerListItem
 
     public override string ToString() => DisplayName;
 }
+
+
+
+
+
+
+
 
 
 

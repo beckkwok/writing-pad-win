@@ -1,7 +1,9 @@
 ﻿using System.Numerics;
 using Microsoft.Graphics.Canvas;
+using Microsoft.Graphics.Canvas.Text;
 using Microsoft.Graphics.Canvas.UI.Xaml;
 using Windows.UI;
+using WritingPad.Core.Editing;
 using WritingPad.Core.Export;
 using WritingPad.Core.Recorded;
 
@@ -21,7 +23,8 @@ internal static class PageRenderer
         CanvasDrawingSession session,
         float width,
         float height,
-        IReadOnlyList<LoadedSegment> segments)
+        IReadOnlyList<LoadedSegment> segments,
+        IReadOnlyList<EditableTextRecord>? texts = null)
     {
         session.Clear(Color.FromArgb(255, 255, 255, 255));
 
@@ -71,15 +74,18 @@ internal static class PageRenderer
         {
             DrawSegmentStrokes(session, segment.Page, offsetX, offsetY, scale);
         }
+
+        DrawTexts(session, texts, offsetX, offsetY, scale);
     }
 
     public static async Task RenderPageToPngAsync(
         IReadOnlyList<LoadedSegment> segments,
         int width,
         int height,
-        string path)
+        string path,
+        IReadOnlyList<EditableTextRecord>? texts = null)
     {
-        await RenderPageToImageAsync(segments, width, height, path, CanvasBitmapFileFormat.Png);
+        await RenderPageToImageAsync(segments, width, height, path, CanvasBitmapFileFormat.Png, texts);
     }
 
     public static async Task RenderPageToImageAsync(
@@ -87,7 +93,8 @@ internal static class PageRenderer
         int width,
         int height,
         string path,
-        CanvasBitmapFileFormat format)
+        CanvasBitmapFileFormat format,
+        IReadOnlyList<EditableTextRecord>? texts = null)
     {
         var directory = Path.GetDirectoryName(path);
         if (!string.IsNullOrWhiteSpace(directory))
@@ -99,7 +106,7 @@ internal static class PageRenderer
         using var renderTarget = new CanvasRenderTarget(device, width, height, 96);
         using (var drawingSession = renderTarget.CreateDrawingSession())
         {
-            DrawSegments(drawingSession, width, height, segments);
+            DrawSegments(drawingSession, width, height, segments, texts);
         }
 
         await renderTarget.SaveAsync(path, format);
@@ -109,13 +116,14 @@ internal static class PageRenderer
         IReadOnlyList<LoadedSegment> segments,
         int width,
         int height,
-        string path)
+        string path,
+        IReadOnlyList<EditableTextRecord>? texts = null)
     {
         using var device = CanvasDevice.GetSharedDevice();
         using var renderTarget = new CanvasRenderTarget(device, width, height, 96);
         using (var drawingSession = renderTarget.CreateDrawingSession())
         {
-            DrawSegments(drawingSession, width, height, segments);
+            DrawSegments(drawingSession, width, height, segments, texts);
         }
 
         var colors = renderTarget.GetPixelColors();
@@ -128,6 +136,51 @@ internal static class PageRenderer
         }
 
         await Task.Run(() => PdfWriter.Write(path, width, height, rgb));
+    }
+
+    private static void DrawTexts(
+        CanvasDrawingSession session,
+        IReadOnlyList<EditableTextRecord>? texts,
+        float offsetX,
+        float offsetY,
+        float scale)
+    {
+        if (texts is null)
+        {
+            return;
+        }
+
+        foreach (var text in texts)
+        {
+            using var format = new CanvasTextFormat
+            {
+                FontFamily = text.FontFamily,
+                FontSize = (float)(text.FontSize * scale),
+                WordWrapping = CanvasWordWrapping.NoWrap
+            };
+            session.DrawText(
+                text.Text,
+                offsetX + ((float)text.X * scale),
+                offsetY + ((float)text.Y * scale),
+                ParseColor(text.Color),
+                format);
+        }
+    }
+
+    private static Color ParseColor(string value)
+    {
+        var hex = value.TrimStart('#');
+        if (hex.Length == 6 && uint.TryParse(hex, System.Globalization.NumberStyles.HexNumber, null, out var rgb))
+        {
+            return Color.FromArgb(255, (byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb);
+        }
+
+        if (hex.Length == 8 && uint.TryParse(hex, System.Globalization.NumberStyles.HexNumber, null, out var argb))
+        {
+            return Color.FromArgb((byte)(argb >> 24), (byte)(argb >> 16), (byte)(argb >> 8), (byte)argb);
+        }
+
+        return InkColor;
     }
 
     private static void DrawSegmentStrokes(
@@ -178,5 +231,10 @@ internal static class PageRenderer
             offsetY + ((float)noteY * scale));
     }
 }
+
+
+
+
+
 
 

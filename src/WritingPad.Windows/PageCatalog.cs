@@ -1,4 +1,5 @@
-﻿using WritingPad.Core.Live;
+﻿using WritingPad.Core.Editing;
+using WritingPad.Core.Live;
 using WritingPad.Core.Pages;
 using WritingPad.Core.Recorded;
 
@@ -57,6 +58,13 @@ internal sealed class PageCatalog
         }
 
         return result;
+    }
+
+    public async Task<IReadOnlyList<EditableTextRecord>> ResolveTextsAsync(PageDefinition page)
+    {
+        var path = Path.Combine(EditablePagesDirectory, $"{page.Id}.json");
+        var document = await EditablePageStore.LoadAsync(path);
+        return document?.Texts ?? [];
     }
 
     public int TotalPoints(PageDefinition page)
@@ -134,5 +142,6 @@ internal sealed class PageCatalog
         }
     }
 }
+
 
 

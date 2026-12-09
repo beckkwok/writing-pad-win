@@ -16,11 +16,22 @@ public sealed record EditableLayerRecord(
     public bool IsVisible { get; init; } = true;
 }
 
+public sealed record EditableTextRecord(
+    string Id,
+    string Text,
+    double X,
+    double Y,
+    double FontSize,
+    string FontFamily,
+    string Color);
+
 public sealed record EditablePageDocument(string PageId)
 {
     public int SchemaVersion { get; init; } = StorageSchema.CurrentVersion;
 
     public List<EditableLayerRecord> Layers { get; init; } = [];
+
+    public List<EditableTextRecord> Texts { get; init; } = [];
 
     public IEnumerable<RecordedPoint> FlattenPoints()
     {
@@ -58,4 +69,5 @@ public static class EditablePageFactory
         return new EditablePageDocument(pageId) { Layers = layers };
     }
 }
+
 
