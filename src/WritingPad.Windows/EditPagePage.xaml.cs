@@ -52,6 +52,8 @@ public sealed partial class EditPagePage : Page
     private bool _penDrawing;
     private bool _draggingText;
     private bool _textEditStarted;
+    private double _textDragOffsetX;
+    private double _textDragOffsetY;
     private string? _selectedTextId;
     private bool _dragging;
     private bool _erasing;
@@ -119,7 +121,7 @@ public sealed partial class EditPagePage : Page
             return;
         }
 
-        _redo.Push(CloneDocument(_document));
+        _redo.Push(_document.DeepClone());
         TrimHistory(_redo);
         _document = _undo.Pop();
         RebuildStrokes();
@@ -136,7 +138,7 @@ public sealed partial class EditPagePage : Page
             return;
         }
 
-        _undo.Push(CloneDocument(_document));
+        _undo.Push(_document.DeepClone());
         TrimHistory(_undo);
         _document = _redo.Pop();
         RebuildStrokes();
@@ -159,7 +161,7 @@ public sealed partial class EditPagePage : Page
             return;
         }
 
-        _undo.Push(CloneDocument(_document));
+        _undo.Push(_document.DeepClone());
         _redo.Clear();
         var ids = _selected
             .Where(index => index >= 0 && index < _strokeRefs.Count)
@@ -229,7 +231,7 @@ public sealed partial class EditPagePage : Page
             return false;
         }
 
-        _undo.Push(CloneDocument(_document));
+        _undo.Push(_document.DeepClone());
         TrimHistory(_undo);
         _redo.Clear();
         return true;
@@ -529,7 +531,13 @@ public sealed partial class EditPagePage : Page
             return;
         }
 
-        var textBox = new TextBox { PlaceholderText = "Text" };
+        var textBox = new TextBox
+        {
+            PlaceholderText = "Text",
+            AcceptsReturn = true,
+            TextWrapping = TextWrapping.Wrap,
+            Height = 100
+        };
         var sizeBox = new ComboBox { SelectedIndex = 1 };
         sizeBox.Items.Add(new ComboBoxItem { Content = "Small", Tag = "800" });
         sizeBox.Items.Add(new ComboBoxItem { Content = "Medium", Tag = "1200" });
@@ -618,6 +626,11 @@ public sealed partial class EditPagePage : Page
     private static Color ParseTextColor(string value)
     {
         var hex = value.TrimStart('#');
+        if (hex.Length == 6 && uint.TryParse(hex, System.Globalization.NumberStyles.HexNumber, null, out var rgb))
+        {
+            return Color.FromArgb(255, (byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb);
+        }
+
         if (hex.Length == 8 && uint.TryParse(hex, System.Globalization.NumberStyles.HexNumber, null, out var argb))
         {
             return Color.FromArgb((byte)(argb >> 24), (byte)(argb >> 16), (byte)(argb >> 8), (byte)argb);
@@ -650,21 +663,6 @@ public sealed partial class EditPagePage : Page
         }
     }
 
-    private static EditablePageDocument CloneDocument(EditablePageDocument document)
-    {
-        return document with
-        {
-            Layers = document.Layers
-                .Select(layer => layer with
-                {
-                    Strokes = layer.Strokes
-                        .Select(stroke => stroke with { Points = [.. stroke.Points] })
-                        .ToList()
-                })
-                .ToList()
-        };
-    }
-
     private async void SaveInPlace_Click(object sender, RoutedEventArgs e)
     {
         if (_page is null || _document is null)
@@ -689,7 +687,9 @@ public sealed partial class EditPagePage : Page
 
     private async void SaveAsNewPage_Click(object sender, RoutedEventArgs e)
     {
-        if (_page is null || _strokes.Count == 0)
+        if (_page is null
+            || _document is null
+            || (_strokes.Count == 0 && _document.Texts.Count == 0))
         {
             InfoText.Text = "Nothing to save.";
             return;
@@ -711,6 +711,11 @@ public sealed partial class EditPagePage : Page
             : $"{_page.Title} edited";
         newPage = store.UpdateMetadata(newPage, title, _page.Tags, DateTimeOffset.UtcNow);
         await store.SaveAsync(PageCatalog.PagesPath);
+
+        var newDocument = _document.DeepClone() with { PageId = newPage.Id };
+        await EditablePageStore.SaveAsync(
+            Path.Combine(PageCatalog.EditablePagesDirectory, $"{newPage.Id}.json"),
+            newDocument);
 
         Frame.Navigate(typeof(PagePreviewPage), newPage.Id);
         while (Frame.BackStack.Count > 1)
@@ -750,6 +755,19 @@ public sealed partial class EditPagePage : Page
         if (_document is not null)
         {
             DrawTexts(session, _document.Texts, offsetX, offsetY, scale);
+            var selectedText = _document.Texts.FirstOrDefault(text => text.Id == _selectedTextId);
+            if (selectedText is not null)
+            {
+                var textWidth = Math.Max(1, selectedText.Text.Length * selectedText.FontSize * 0.6);
+                var textHeight = selectedText.FontSize * 1.2;
+                session.DrawRectangle(
+                    offsetX + ((float)selectedText.X * scale),
+                    offsetY + ((float)selectedText.Y * scale),
+                    (float)textWidth * scale,
+                    (float)textHeight * scale,
+                    SelectedColor,
+                    1.5f);
+            }
         }
 
         var (previewFactor, previewAngle) = GetPreviewTransform(scale, offsetX, offsetY);
@@ -909,6 +927,8 @@ public sealed partial class EditPagePage : Page
             if (hit is not null)
             {
                 _selectedTextId = hit.Id;
+                _textDragOffsetX = hit.X - selection.X;
+                _textDragOffsetY = hit.Y - selection.Y;
                 _draggingText = true;
                 _textEditStarted = false;
                 _dragging = true;
@@ -1052,7 +1072,11 @@ public sealed partial class EditPagePage : Page
                 if (text is not null)
                 {
                     var index = _document.Texts.FindIndex(item => item.Id == text.Id);
-                    _document.Texts[index] = text with { X = notePoint.X, Y = notePoint.Y };
+                    _document.Texts[index] = text with
+                    {
+                        X = notePoint.X + _textDragOffsetX,
+                        Y = notePoint.Y + _textDragOffsetY
+                    };
                 }
             }
 
@@ -1226,7 +1250,7 @@ public sealed partial class EditPagePage : Page
                 .ToList();
             if (_document is not null && path.Count > 0)
             {
-                _undo.Push(CloneDocument(_document));
+                _undo.Push(_document.DeepClone());
                 _redo.Clear();
                 StrokeEraser.Erase(
                     _document,
@@ -1291,6 +1315,7 @@ public sealed partial class EditPagePage : Page
             LassoButton.IsChecked = false;
             EraserButton.IsChecked = false;
             TextButton.IsChecked = false;
+            _selectedTextId = null;
         }
     }
 
@@ -1301,6 +1326,7 @@ public sealed partial class EditPagePage : Page
             EraserButton.IsChecked = false;
             PenButton.IsChecked = false;
             TextButton.IsChecked = false;
+            _selectedTextId = null;
         }
     }
 
@@ -1311,6 +1337,7 @@ public sealed partial class EditPagePage : Page
             LassoButton.IsChecked = false;
             PenButton.IsChecked = false;
             TextButton.IsChecked = false;
+            _selectedTextId = null;
         }
     }
 
@@ -1635,41 +1662,3 @@ public sealed class LayerListItem
 
     public override string ToString() => DisplayName;
 }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-

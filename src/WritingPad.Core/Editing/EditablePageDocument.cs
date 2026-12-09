@@ -33,6 +33,22 @@ public sealed record EditablePageDocument(string PageId)
 
     public List<EditableTextRecord> Texts { get; init; } = [];
 
+    public EditablePageDocument DeepClone()
+    {
+        return this with
+        {
+            Layers = Layers
+                .Select(layer => layer with
+                {
+                    Strokes = layer.Strokes
+                        .Select(stroke => stroke with { Points = [.. stroke.Points] })
+                        .ToList()
+                })
+                .ToList(),
+            Texts = [.. Texts]
+        };
+    }
+
     public IEnumerable<RecordedPoint> FlattenPoints()
     {
         return Layers
@@ -69,5 +85,3 @@ public static class EditablePageFactory
         return new EditablePageDocument(pageId) { Layers = layers };
     }
 }
-
-

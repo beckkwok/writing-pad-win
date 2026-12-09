@@ -16,7 +16,9 @@ Related: issue #68, #7
   - Delete removes the selected text
 - Text is rendered in the editor, preview, library thumbnails, PNG/JPEG export, and PDF export.
 - Save in place keeps text in the editable document.
-- Text operations are undoable.
+- Text operations are undoable; history snapshots deep-copy the text list.
+- Save as new page carries the editable document and text boxes into the new page.
+- Supports multiline input, selected-text outline, drag offset preservation, and 6/8-digit colors.
 
 ## Not included
 
@@ -25,4 +27,4 @@ Related: issue #68, #7
 - font picker beyond the fixed Segoe UI family
 - text in SVG export
 
-172 core tests pass.
+170 core tests pass, including a `DeepClone` text/stroke snapshot test.
