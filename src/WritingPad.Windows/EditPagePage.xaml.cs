@@ -37,6 +37,7 @@ public sealed partial class EditPagePage : Page
     private readonly List<(EditableLayerRecord Layer, EditableStrokeRecord Stroke)> _strokeRefs = [];
     private readonly List<Point> _lassoPoints = [];
     private readonly List<Point> _eraserPoints = [];
+    private readonly List<RecordedPoint> _penPoints = [];
 
     private PageDefinition? _page;
     private EditablePageDocument? _document;
@@ -47,6 +48,7 @@ public sealed partial class EditPagePage : Page
     private const int MaxHistorySize = 50;
     private string? _selectedLayerId;
     private List<EditableStroke> _strokes = [];
+    private bool _penDrawing;
     private bool _dragging;
     private bool _erasing;
     private bool _movingSelection;
@@ -452,6 +454,46 @@ public sealed partial class EditPagePage : Page
         InfoText.Text = "Edit history cleared.";
     }
 
+    private static RecordedPoint CreatePenPoint(
+        Point screen,
+        float scale,
+        float offsetX,
+        float offsetY,
+        float pressure,
+        RecordedPointPhase phase)
+    {
+        var note = ScreenToNote(screen, scale, offsetX, offsetY);
+        var normalized = pressure > 0 ? Math.Clamp(pressure, 0, 1) : 1f;
+        return new RecordedPoint(
+            (ushort)Math.Clamp(note.Y, 0, RawMaxX),
+            (ushort)Math.Clamp(RawMaxY - note.X, 0, RawMaxY),
+            (ushort)(334 + (normalized * (2047 - 334))),
+            phase,
+            DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+    }
+
+    private void CommitPenStroke()
+    {
+        if (_document is null || _penPoints.Count == 0 || !BeginLayerEdit())
+        {
+            _penPoints.Clear();
+            return;
+        }
+
+        var layer = _document.Layers.FirstOrDefault(item => item.Id == _selectedLayerId)
+            ?? _document.Layers.Where(item => item.IsVisible).OrderBy(item => item.SortOrder).FirstOrDefault()
+            ?? LayerOperations.AddLayer(_document, "Ink");
+        layer.Strokes.Add(new EditableStrokeRecord(
+            Guid.NewGuid().ToString("N"),
+            [.. _penPoints]));
+        _penPoints.Clear();
+        RebuildStrokes();
+        RefreshLayerList(layer.Id);
+        UpdateButtons();
+        UpdateInfo();
+        Canvas.Invalidate();
+    }
+
     private void RebuildStrokes(IReadOnlyCollection<string>? keepSelectedIds = null)
     {
         _strokes.Clear();
@@ -553,6 +595,18 @@ public sealed partial class EditPagePage : Page
             (float)NoteHeight * scale,
             BorderColor,
             1f);
+
+        if (_penDrawing && _penPoints.Count > 1)
+        {
+            DrawStroke(
+                session,
+                new EditableStroke([.. _penPoints]),
+                false,
+                offsetX,
+                offsetY,
+                scale,
+                Vector2.Zero);
+        }
 
         var (previewFactor, previewAngle) = GetPreviewTransform(scale, offsetX, offsetY);
         for (var i = 0; i < _strokes.Count; i++)
@@ -702,6 +756,27 @@ public sealed partial class EditPagePage : Page
         _erasing = EraserButton.IsChecked == true;
         var lasso = LassoButton.IsChecked == true;
 
+        if (PenButton.IsChecked == true)
+        {
+            _penDrawing = true;
+            _dragging = true;
+            _hasSelectionRect = false;
+            _penPoints.Clear();
+            _selected.Clear();
+            var (penScale, penOffsetX, penOffsetY) = GetTransform((float)Canvas.ActualWidth, (float)Canvas.ActualHeight);
+            _penPoints.Add(CreatePenPoint(
+                _dragStart,
+                penScale,
+                penOffsetX,
+                penOffsetY,
+                e.GetCurrentPoint(Canvas).Properties.Pressure,
+                RecordedPointPhase.Begin));
+            Canvas.CapturePointer(e.Pointer);
+            Canvas.Invalidate();
+            e.Handled = true;
+            return;
+        }
+
         if (!_erasing && !lasso && _selected.Count > 0)
         {
             var (scale, offsetX, offsetY) = GetTransform((float)Canvas.ActualWidth, (float)Canvas.ActualHeight);
@@ -791,6 +866,21 @@ public sealed partial class EditPagePage : Page
         }
 
         _dragCurrent = e.GetCurrentPoint(Canvas).Position;
+        if (_penDrawing)
+        {
+            var (penScale, penOffsetX, penOffsetY) = GetTransform((float)Canvas.ActualWidth, (float)Canvas.ActualHeight);
+            _penPoints.Add(CreatePenPoint(
+                _dragCurrent,
+                penScale,
+                penOffsetX,
+                penOffsetY,
+                e.GetCurrentPoint(Canvas).Properties.Pressure,
+                RecordedPointPhase.Move));
+            Canvas.Invalidate();
+            e.Handled = true;
+            return;
+        }
+
         if (_scalingSelection || _rotatingSelection)
         {
             Canvas.Invalidate();
@@ -827,6 +917,25 @@ public sealed partial class EditPagePage : Page
         }
 
         _dragCurrent = e.GetCurrentPoint(Canvas).Position;
+        if (_penDrawing)
+        {
+            var (penScale, penOffsetX, penOffsetY) = GetTransform((float)Canvas.ActualWidth, (float)Canvas.ActualHeight);
+            _penPoints.Add(CreatePenPoint(
+                _dragCurrent,
+                penScale,
+                penOffsetX,
+                penOffsetY,
+                e.GetCurrentPoint(Canvas).Properties.Pressure,
+                RecordedPointPhase.End));
+            _penDrawing = false;
+            _dragging = false;
+            _hasSelectionRect = false;
+            Canvas.ReleasePointerCapture(e.Pointer);
+            CommitPenStroke();
+            e.Handled = true;
+            return;
+        }
+
         if (_scalingSelection || _rotatingSelection)
         {
             var (frameScale, frameOffsetX, frameOffsetY) = GetTransform((float)Canvas.ActualWidth, (float)Canvas.ActualHeight);
@@ -967,11 +1076,21 @@ public sealed partial class EditPagePage : Page
         e.Handled = true;
     }
 
+    private void Pen_Click(object sender, RoutedEventArgs e)
+    {
+        if (PenButton.IsChecked == true)
+        {
+            LassoButton.IsChecked = false;
+            EraserButton.IsChecked = false;
+        }
+    }
+
     private void Lasso_Click(object sender, RoutedEventArgs e)
     {
         if (LassoButton.IsChecked == true)
         {
             EraserButton.IsChecked = false;
+            PenButton.IsChecked = false;
         }
     }
 
@@ -980,6 +1099,7 @@ public sealed partial class EditPagePage : Page
         if (EraserButton.IsChecked == true)
         {
             LassoButton.IsChecked = false;
+            PenButton.IsChecked = false;
         }
     }
 
@@ -1289,6 +1409,13 @@ public sealed class LayerListItem
 
     public override string ToString() => DisplayName;
 }
+
+
+
+
+
+
+
 
 
 
