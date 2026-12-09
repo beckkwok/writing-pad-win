@@ -105,6 +105,7 @@ internal sealed class SlateSyncService : IAsyncDisposable
                 var raw = await DownloadOldestFileAsync(info.Size, cancellationToken);
                 var hash = Convert.ToHexString(SHA256.HashData(raw)).ToLowerInvariant();
                 var rawPath = Path.Combine(PageCatalog.RawImportsDirectory, $"{hash}.bin");
+                var rawExisted = File.Exists(rawPath);
                 Directory.CreateDirectory(PageCatalog.RawImportsDirectory);
 
                 try
@@ -133,7 +134,7 @@ internal sealed class SlateSyncService : IAsyncDisposable
                 }
 
                 var store = await PageStore.LoadAsync(PageCatalog.PagesPath);
-                if (store.FindPageForSegment(hash) is null)
+                if (store.FindPageForSegment(hash) is null && !rawExisted)
                 {
                     imported++;
                     importedSegments.Add(new SlateImportedSegment(
@@ -145,7 +146,7 @@ internal sealed class SlateSyncService : IAsyncDisposable
                 else
                 {
                     skipped++;
-                    Status($"Page {hash[..8]} already exists.");
+                    Status($"Segment {hash[..8]} was already imported.");
                 }
 
                 if (count <= 1)

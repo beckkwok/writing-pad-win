@@ -570,12 +570,16 @@ public sealed partial class LibraryPage : Page
         {
             var result = await service.SyncAllAsync(address);
             BatteryStatusService.Current.Set(result.Battery);
-            if (result.Imported > 0 && result.Segments.Count > 0)
+            var pageStore = await PageStore.LoadAsync(PageCatalog.PagesPath);
+            var reviewSegments = result.Segments
+                .Where(segment => pageStore.FindPageForSegment(segment.Id) is null)
+                .ToList();
+            if (reviewSegments.Count > 0)
             {
                 ConnectionStatusService.Current.Reset();
                 Frame.Navigate(
                     typeof(MainPage),
-                    new SyncReviewRequest(result.Segments.Select(segment => segment.Id).ToList()));
+                    new SyncReviewRequest(reviewSegments.Select(segment => segment.Id).ToList()));
                 return;
             }
 
@@ -626,4 +630,3 @@ public sealed class PageCardItem
     public string Title { get; set; } = string.Empty;
     public string Detail { get; set; } = string.Empty;
 }
-
