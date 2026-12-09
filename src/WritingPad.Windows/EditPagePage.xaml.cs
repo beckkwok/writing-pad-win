@@ -549,7 +549,10 @@ public sealed partial class EditPagePage : Page
             PageCatalog.EditablePagesDirectory,
             PageCatalog.PagesPath,
             DateTimeOffset.UtcNow);
-        Frame.Navigate(typeof(PagePreviewPage), _page.Id);
+        if (Frame.CanGoBack)
+        {
+            Frame.GoBack();
+        }
     }
 
     private async void SaveAsNewPage_Click(object sender, RoutedEventArgs e)
@@ -578,6 +581,10 @@ public sealed partial class EditPagePage : Page
         await store.SaveAsync(PageCatalog.PagesPath);
 
         Frame.Navigate(typeof(PagePreviewPage), newPage.Id);
+        while (Frame.BackStack.Count > 1)
+        {
+            Frame.BackStack.RemoveAt(Frame.BackStack.Count - 1);
+        }
     }
 
     private void Canvas_Draw(CanvasControl sender, CanvasDrawEventArgs args)
@@ -1409,6 +1416,7 @@ public sealed class LayerListItem
 
     public override string ToString() => DisplayName;
 }
+
 
 
 
