@@ -46,12 +46,22 @@ public sealed partial class LibraryPage : Page
             }
 
             var thumbnailPath = Path.Combine(PageCatalog.ThumbnailsDirectory, $"{page.Id}.png");
-            if (!File.Exists(thumbnailPath))
+            var thumbnailFile = new FileInfo(thumbnailPath);
+            if (!thumbnailFile.Exists
+                || thumbnailFile.LastWriteTimeUtc < page.UpdatedAt.UtcDateTime)
             {
+                if (thumbnailFile.Exists)
+                {
+                    thumbnailFile.Delete();
+                }
+
                 await PageRenderer.RenderPageToPngAsync(segments, 520, 360, thumbnailPath);
             }
 
-            var thumbnail = new BitmapImage(new Uri(thumbnailPath));
+            var thumbnail = new BitmapImage(new Uri(thumbnailPath))
+            {
+                CreateOptions = BitmapCreateOptions.IgnoreImageCache
+            };
             var title = string.IsNullOrWhiteSpace(page.Title)
                 ? $"Page {page.Id[..8]}"
                 : page.Title;
@@ -557,6 +567,8 @@ public sealed class PageCardItem
     public string Title { get; set; } = string.Empty;
     public string Detail { get; set; } = string.Empty;
 }
+
+
 
 
 
