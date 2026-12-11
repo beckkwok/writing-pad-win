@@ -1079,7 +1079,7 @@ public sealed partial class EditPagePage : Page
             return;
         }
 
-        if (!_erasing && !lasso && _selected.Count > 0)
+        if (!_erasing && _selected.Count > 0)
         {
             var (scale, offsetX, offsetY) = GetTransform((float)Canvas.ActualWidth, (float)Canvas.ActualHeight);
             var notePoint = ScreenToNote(_dragStart, scale, offsetX, offsetY);
@@ -1797,3 +1797,4 @@ public sealed class LayerListItem
 
     public override string ToString() => DisplayName;
 }
+
