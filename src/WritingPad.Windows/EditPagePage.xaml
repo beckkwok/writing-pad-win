@@ -15,60 +15,64 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <StackPanel
+        <Grid
             Padding="16"
-            Orientation="Horizontal"
-            Spacing="8">
-            <Button
-                Click="Back_Click"
-                Content="Back" />
-            <Button
-                x:Name="UndoButton"
-                Click="Undo_Click"
-                Content="Undo"
-                IsEnabled="False" />
-            <Button
-                x:Name="RedoButton"
-                Click="Redo_Click"
-                Content="Redo"
-                IsEnabled="False" />
-            <ToggleButton
-                x:Name="PenButton"
-                Click="Pen_Click"
-                Content="Pen" />
-            <ToggleButton
-                x:Name="TextButton"
-                Click="Text_Click"
-                Content="Text" />
-            <ToggleButton
-                x:Name="LassoButton"
-                Click="Lasso_Click"
-                Content="Lasso" />
-            <ToggleButton
-                x:Name="EraserButton"
-                Click="Eraser_Click"
-                Content="Eraser" />
-            <Button
-                x:Name="DeleteButton"
-                Click="Delete_Click"
-                Content="Delete selected"
-                IsEnabled="False" />
-            <Button
-                x:Name="SaveInPlaceButton"
-                Click="SaveInPlace_Click"
-                Content="Save" />
-            <Button
-                x:Name="SaveButton"
-                Click="SaveAsNewPage_Click"
-                Content="Save as new page" />
-            <Button
-                Click="ClearHistory_Click"
-                Content="Clear history" />
-            <TextBlock
-                x:Name="InfoText"
-                VerticalAlignment="Center"
-                Text="Drag a rectangle, or enable Lasso, to select strokes." />
-        </StackPanel>
+            ColumnSpacing="8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <Button
+                    AutomationProperties.Name="Back"
+                    Click="Back_Click">
+                    <SymbolIcon Symbol="Back" />
+                </Button>
+                <Button
+                    x:Name="UndoButton"
+                    Click="Undo_Click"
+                    IsEnabled="False">
+                    <SymbolIcon Symbol="Undo" />
+                </Button>
+                <Button
+                    x:Name="RedoButton"
+                    Click="Redo_Click"
+                    IsEnabled="False">
+                    <SymbolIcon Symbol="Redo" />
+                </Button>
+            </StackPanel>
+
+            <StackPanel
+                Grid.Column="2"
+                Orientation="Horizontal"
+                Spacing="8">
+                <Button
+                    x:Name="SaveInPlaceButton"
+                    Click="SaveInPlace_Click"
+                    Content="Save"
+                    Style="{StaticResource AccentButtonStyle}" />
+                <Button
+                    x:Name="LayersToggleButton"
+                    Click="Layers_Click"
+                    Content="Layers" />
+                <Button AutomationProperties.Name="More">
+                    <SymbolIcon Symbol="More" />
+                    <Button.Flyout>
+                        <MenuFlyout>
+                            <MenuFlyoutItem
+                                x:Name="SaveButton"
+                                Click="SaveAsNewPage_Click"
+                                Text="Save as new page" />
+                            <MenuFlyoutItem
+                                Click="ClearHistory_Click"
+                                Text="Clear history" />
+                        </MenuFlyout>
+                    </Button.Flyout>
+                </Button>
+            </StackPanel>
+        </Grid>
 
         <Grid
             Grid.Row="1"
@@ -76,126 +80,251 @@
             ColumnSpacing="8">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="220" />
+                <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
 
             <Border
                 Grid.Column="0"
                 BorderBrush="#22000000"
                 BorderThickness="1">
-                <canvas:CanvasControl
-                    x:Name="Canvas"
-                    Draw="Canvas_Draw"
-                PointerCaptureLost="Canvas_PointerCaptureLost"
-                    PointerMoved="Canvas_PointerMoved"
-                    PointerPressed="Canvas_PointerPressed"
-                    PointerReleased="Canvas_PointerReleased" />
+                <Grid>
+                    <canvas:CanvasControl
+                        x:Name="Canvas"
+                        Draw="Canvas_Draw"
+                        PointerCaptureLost="Canvas_PointerCaptureLost"
+                        PointerMoved="Canvas_PointerMoved"
+                        PointerPressed="Canvas_PointerPressed"
+                        PointerReleased="Canvas_PointerReleased" />
+
+                    <Border
+                        x:Name="InkToolbar"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Top"
+                        Margin="12"
+                        Padding="6"
+                        Background="#F2FFFFFF"
+                        BorderBrush="#22000000"
+                        BorderThickness="1">
+                        <StackPanel Spacing="6">
+                            <StackPanel Orientation="Horizontal" Spacing="4">
+                                <ToggleButton
+                                    x:Name="PenButton"
+                                    Click="Pen_Click"
+                                    Content="Pen" />
+                                <ToggleButton
+                                    x:Name="TextButton"
+                                    Click="Text_Click"
+                                    Content="Text" />
+                                <ToggleButton
+                                    x:Name="LassoButton"
+                                    Click="Lasso_Click"
+                                    Content="Lasso" />
+                                <ToggleButton
+                                    x:Name="EraserButton"
+                                    Click="Eraser_Click"
+                                    Content="Eraser" />
+                            </StackPanel>
+
+                            <StackPanel
+                                x:Name="TextFormatPanel"
+                                Orientation="Horizontal"
+                                Spacing="6"
+                                Visibility="Collapsed">
+                                <ComboBox
+                                    x:Name="TextSizePresetBox"
+                                    Width="86"
+                                    SelectionChanged="TextSizePresetBox_SelectionChanged">
+                                    <ComboBoxItem Content="S" Tag="800" />
+                                    <ComboBoxItem Content="M" Tag="1200" />
+                                    <ComboBoxItem Content="L" Tag="1600" />
+                                    <ComboBoxItem Content="XL" Tag="2200" />
+                                </ComboBox>
+                                <NumberBox
+                                    x:Name="TextSizeBox"
+                                    Width="100"
+                                    Minimum="400"
+                                    Maximum="3200"
+                                    SmallChange="100"
+                                    SpinButtonPlacementMode="Compact"
+                                    Value="1200"
+                                    ValueChanged="TextSizeBox_ValueChanged" />
+                                <ComboBox
+                                    x:Name="TextColorBox"
+                                    Width="100"
+                                    SelectionChanged="TextColorBox_SelectionChanged">
+                                    <ComboBoxItem Content="Blue" Tag="#FF18488C" />
+                                    <ComboBoxItem Content="Black" Tag="#FF000000" />
+                                    <ComboBoxItem Content="Red" Tag="#FFC62828" />
+                                </ComboBox>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <Border
+                        x:Name="SelectionPill"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Bottom"
+                        Margin="12"
+                        Padding="6"
+                        Background="#F2FFFFFF"
+                        BorderBrush="#22000000"
+                        BorderThickness="1"
+                        Visibility="Collapsed">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <Button
+                                x:Name="CutSelectionButton"
+                                Click="CutSelection_Click"
+                                Content="Cut"
+                                IsEnabled="False" />
+                            <Button
+                                x:Name="CopySelectionButton"
+                                Click="CopySelection_Click"
+                                Content="Copy"
+                                IsEnabled="False" />
+                            <Button
+                                x:Name="PasteSelectionButton"
+                                Click="PasteSelection_Click"
+                                Content="Paste"
+                                IsEnabled="False" />
+                            <Button
+                                x:Name="DeleteButton"
+                                Click="Delete_Click"
+                                Content="Delete"
+                                IsEnabled="False" />
+                            <TextBlock
+                                VerticalAlignment="Center"
+                                Foreground="#555555"
+                                Text="Drag to move · corner scales · top handle rotates" />
+                        </StackPanel>
+                    </Border>
+
+                    <Border
+                        HorizontalAlignment="Left"
+                        VerticalAlignment="Bottom"
+                        Margin="12"
+                        Padding="6,2"
+                        Background="#D9FFFFFF"
+                        BorderBrush="#22000000"
+                        BorderThickness="1">
+                        <TextBlock
+                            x:Name="InfoText"
+                            Foreground="#555555"
+                            Text="0 strokes | 0 selected" />
+                    </Border>
+                </Grid>
             </Border>
 
             <Border
+                x:Name="LayersPanel"
                 Grid.Column="1"
+                Width="260"
                 Padding="8"
                 BorderBrush="#22000000"
                 BorderThickness="1">
-                <StackPanel Spacing="6">
-                    <TextBlock
-                        FontWeight="SemiBold"
-                        Text="Layers" />
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <Grid>
+                        <TextBlock
+                            VerticalAlignment="Center"
+                            FontWeight="SemiBold"
+                            Text="Layers" />
+                        <Button
+                            x:Name="AddLayerButton"
+                            HorizontalAlignment="Right"
+                            AutomationProperties.Name="Add layer"
+                            Click="AddLayer_Click"
+                            Content="+" />
+                    </Grid>
+
                     <ListView
                         x:Name="LayerList"
-                        Height="260"
-                        SelectionChanged="LayerList_SelectionChanged" />
+                        Grid.Row="1"
+                        MinHeight="180"
+                        SelectionChanged="LayerList_SelectionChanged">
+                        <ListView.ItemTemplate>
+                            <DataTemplate>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock
+                                        VerticalAlignment="Center"
+                                        Text="{Binding DisplayName}" />
+                                    <ToggleButton
+                                        Grid.Column="1"
+                                        AutomationProperties.Name="Layer visibility"
+                                        Click="LayerVisibility_Click"
+                                        IsChecked="{Binding IsVisible, Mode=OneWay}">
+                                        <FontIcon Glyph="&#xE890;" />
+                                    </ToggleButton>
+                                </Grid>
+                            </DataTemplate>
+                        </ListView.ItemTemplate>
+                    </ListView>
+
                     <TextBlock
                         x:Name="LayerInfoText"
+                        Grid.Row="2"
+                        Margin="0,4,0,0"
                         Foreground="#666666"
                         Text="No layer selected." />
-                    <StackPanel Orientation="Horizontal" Spacing="4">
-                        <Button
-                            Click="AddLayer_Click"
-                            Content="Add" />
-                        <Button
-                            x:Name="DeleteLayerButton"
-                            Click="DeleteLayer_Click"
-                            Content="Delete"
-                            IsEnabled="False" />
+
+                    <StackPanel
+                        Grid.Row="3"
+                        Margin="0,6,0,0"
+                        Orientation="Horizontal"
+                        Spacing="4">
                         <Button
                             x:Name="MoveLayerUpButton"
                             Click="MoveLayerUp_Click"
-                            Content="Up"
+                            Content="↑"
                             IsEnabled="False" />
                         <Button
                             x:Name="MoveLayerDownButton"
                             Click="MoveLayerDown_Click"
-                            Content="Down"
+                            Content="↓"
                             IsEnabled="False" />
-                    </StackPanel>
-                    <StackPanel Orientation="Horizontal" Spacing="4">
                         <Button
                             x:Name="MergeLayerButton"
                             Click="MergeLayer_Click"
-                            Content="Merge down"
+                            Content="Merge"
                             IsEnabled="False" />
-                        <Button
-                            x:Name="SplitLayerButton"
-                            Click="SplitLayer_Click"
-                            Content="Split"
-                            IsEnabled="False" />
+                        <Button AutomationProperties.Name="Layer actions" Content="...">
+                            <Button.Flyout>
+                                <MenuFlyout>
+                                    <MenuFlyoutItem
+                                        x:Name="SplitLayerButton"
+                                        Click="SplitLayer_Click"
+                                        Text="Split selection to layer"
+                                        IsEnabled="False" />
+                                    <MenuFlyoutItem
+                                        x:Name="CopyLayerButton"
+                                        Click="CopyLayer_Click"
+                                        Text="Copy layer"
+                                        IsEnabled="False" />
+                                    <MenuFlyoutItem
+                                        x:Name="PasteLayerButton"
+                                        Click="PasteLayer_Click"
+                                        Text="Paste layer"
+                                        IsEnabled="False" />
+                                    <MenuFlyoutItem
+                                        x:Name="DeleteLayerButton"
+                                        Click="DeleteLayer_Click"
+                                        Text="Delete layer"
+                                        IsEnabled="False" />
+                                </MenuFlyout>
+                            </Button.Flyout>
+                        </Button>
                     </StackPanel>
-                    <StackPanel Orientation="Horizontal" Spacing="4">
-                        <Button
-                            x:Name="CopyLayerButton"
-                            Click="CopyLayer_Click"
-                            Content="Copy"
-                            IsEnabled="False" />
-                        <Button
-                            x:Name="PasteLayerButton"
-                            Click="PasteLayer_Click"
-                            Content="Paste"
-                            IsEnabled="False" />
-                        <Button
-                            x:Name="ToggleVisibilityButton"
-                            Click="ToggleVisibility_Click"
-                            Content="Hide"
-                            IsEnabled="False" />
-                    </StackPanel>
-
-                    <TextBlock
-                        Margin="0,8,0,0"
-                        FontWeight="SemiBold"
-                        Text="Selection" />
-                    <StackPanel Orientation="Horizontal" Spacing="4">
-                        <Button
-                            x:Name="CutSelectionButton"
-                            Click="CutSelection_Click"
-                            Content="Cut"
-                            IsEnabled="False" />
-                        <Button
-                            x:Name="CopySelectionButton"
-                            Click="CopySelection_Click"
-                            Content="Copy"
-                            IsEnabled="False" />
-                        <Button
-                            x:Name="PasteSelectionButton"
-                            Click="PasteSelection_Click"
-                            Content="Paste"
-                            IsEnabled="False" />
-                    </StackPanel>
-                    <TextBlock
-                        Margin="0,4,0,0"
-                        Foreground="#666666"
-                        Text="Select strokes, then drag the square to scale or the top circle to rotate." />
-                </StackPanel>
+                </Grid>
             </Border>
         </Grid>
     </Grid>
 </Page>
-
-
-
-
-
-
-
-
-
-
