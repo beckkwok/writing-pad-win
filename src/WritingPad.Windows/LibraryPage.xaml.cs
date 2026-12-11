@@ -1,6 +1,7 @@
 ﻿using System.Collections.ObjectModel;
 using System.Globalization;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media.Imaging;
@@ -128,7 +129,7 @@ public sealed partial class LibraryPage : Page
         }
 
         _pageIndex = PageIndex.Build(_allItems.Select(item => item.Page));
-        BuildNotebookFilter();
+        BuildNavigation();
         ApplyFilter();
     }
 
@@ -156,6 +157,7 @@ public sealed partial class LibraryPage : Page
         }
 
         InfoText.Text = $"{PageItems.Count} of {_allItems.Count} pages";
+        UpdateHeader();
         EmptyText.Visibility = PageItems.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         PagesGrid.Visibility = PageItems.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
         UpdateSelectionButtons();
@@ -174,53 +176,95 @@ public sealed partial class LibraryPage : Page
             : notebook?.Id == _notebookFilter;
     }
 
-    private void BuildNotebookFilter()
+    private void BuildNavigation()
     {
         _updatingNotebookFilter = true;
         var selected = _pendingNotebookFilter ?? _notebookFilter;
-        NotebookFilterBox.Items.Clear();
-        NotebookFilterBox.Items.Add(new ComboBoxItem { Content = "All Pages", Tag = "__all" });
-        NotebookFilterBox.Items.Add(new ComboBoxItem { Content = "Ungrouped", Tag = "__ungrouped" });
+        LibraryNav.MenuItems.Clear();
+        LibraryNav.MenuItems.Add(new NavigationViewItem
+        {
+            Content = "All Pages",
+            Tag = "__all",
+            Icon = new SymbolIcon(Symbol.Library)
+        });
+        LibraryNav.MenuItems.Add(new NavigationViewItem
+        {
+            Content = "Ungrouped",
+            Tag = "__ungrouped",
+            Icon = new SymbolIcon(Symbol.List)
+        });
+
         foreach (var notebook in _notebooks.Notebooks.OrderBy(item => item.SortOrder))
         {
-            NotebookFilterBox.Items.Add(new ComboBoxItem
+            var menu = new MenuFlyout();
+            var rename = new MenuFlyoutItem { Text = "Rename notebook" };
+            rename.Click += async (_, _) => await RenameNotebookAsync(notebook.Id);
+            var delete = new MenuFlyoutItem { Text = "Delete notebook" };
+            delete.Click += async (_, _) => await DeleteNotebookAsync(notebook.Id);
+            menu.Items.Add(rename);
+            menu.Items.Add(delete);
+
+            var moreButton = new Button
             {
-                Content = notebook.Title,
-                Tag = notebook.Id
-            });
+                Content = "…",
+                Flyout = menu,
+                Padding = new Thickness(6, 0, 6, 0),
+                Background = null,
+                BorderThickness = new Thickness(0)
+            };
+            ToolTipService.SetToolTip(moreButton, "Notebook actions");
+            var content = new Grid
+            {
+                ColumnDefinitions =
+                {
+                    new ColumnDefinition(),
+                    new ColumnDefinition { Width = GridLength.Auto }
+                }
+            };
+            var label = new TextBlock
+            {
+                Text = notebook.Title,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            Grid.SetColumn(moreButton, 1);
+            content.Children.Add(label);
+            content.Children.Add(moreButton);
+
+            var item = new NavigationViewItem
+            {
+                Content = content,
+                Tag = notebook.Id,
+                Icon = new SymbolIcon(Symbol.Folder)
+            };
+            AutomationProperties.SetName(item, notebook.Title);
+            item.ContextFlyout = menu;
+            LibraryNav.MenuItems.Add(item);
         }
 
-        var item = NotebookFilterBox.Items
-            .OfType<ComboBoxItem>()
-            .FirstOrDefault(candidate => Equals(candidate.Tag, selected))
-            ?? NotebookFilterBox.Items.OfType<ComboBoxItem>().First();
-        NotebookFilterBox.SelectedItem = item;
-        _notebookFilter = item.Tag?.ToString() ?? "__all";
+        var target = LibraryNav.MenuItems
+            .OfType<NavigationViewItem>()
+            .FirstOrDefault(item => Equals(item.Tag, selected))
+            ?? LibraryNav.MenuItems.OfType<NavigationViewItem>().First();
+        LibraryNav.SelectedItem = target;
+        _notebookFilter = target.Tag?.ToString() ?? "__all";
         _pendingNotebookFilter = null;
         _updatingNotebookFilter = false;
-        UpdateNotebookButtons();
     }
 
-    private void NotebookFilter_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private void LibraryNav_SelectionChanged(
+        NavigationView sender,
+        NavigationViewSelectionChangedEventArgs args)
     {
-        if (_updatingNotebookFilter || NotebookFilterBox.SelectedItem is not ComboBoxItem item)
+        if (_updatingNotebookFilter || args.SelectedItem is not NavigationViewItem item)
         {
             return;
         }
 
         _notebookFilter = item.Tag?.ToString() ?? "__all";
-        UpdateNotebookButtons();
+        PagesGrid.SelectedItems.Clear();
         ApplyFilter();
     }
-
-    private void UpdateNotebookButtons()
-    {
-        var isSpecificNotebook = _notebookFilter != "__all"
-            && _notebookFilter != "__ungrouped";
-        RenameNotebookButton.IsEnabled = isSpecificNotebook;
-        DeleteNotebookButton.IsEnabled = isSpecificNotebook;
-    }
-
     private async void NewNotebook_Click(object sender, RoutedEventArgs e)
     {
         var nameBox = new TextBox { PlaceholderText = "Notebook name" };
@@ -252,9 +296,9 @@ public sealed partial class LibraryPage : Page
         }
     }
 
-    private async void RenameNotebook_Click(object sender, RoutedEventArgs e)
+    private async Task RenameNotebookAsync(string notebookId)
     {
-        var notebook = _notebooks.Find(_notebookFilter);
+        var notebook = _notebooks.Find(notebookId);
         if (notebook is null)
         {
             return;
@@ -289,9 +333,9 @@ public sealed partial class LibraryPage : Page
         }
     }
 
-    private async void DeleteNotebook_Click(object sender, RoutedEventArgs e)
+    private async Task DeleteNotebookAsync(string notebookId)
     {
-        var notebook = _notebooks.Find(_notebookFilter);
+        var notebook = _notebooks.Find(notebookId);
         if (notebook is null)
         {
             return;
@@ -392,11 +436,26 @@ public sealed partial class LibraryPage : Page
         }
     }
 
+    private void UpdateHeader()
+    {
+        var title = _notebookFilter switch
+        {
+            "__all" => "All Pages",
+            "__ungrouped" => "Ungrouped",
+            _ => _notebooks.Find(_notebookFilter)?.Title ?? "Notebook"
+        };
+
+        HeaderTitleText.Text = title;
+        HeaderCountText.Text = PageItems.Count == 1
+            ? "1 page"
+            : $"{PageItems.Count} pages";
+    }
+
     private void UpdateSelectionButtons()
     {
         var count = PagesGrid.SelectedItems.Count;
         var visibleCount = PageItems.Count;
-        OpenButton.IsEnabled = count == 1;
+        SelectionCommandBar.Visibility = count > 0 ? Visibility.Visible : Visibility.Collapsed;
         DuplicateButton.IsEnabled = count > 0;
         MergeButton.IsEnabled = count >= 2;
         DeleteButton.IsEnabled = count > 0;
@@ -406,14 +465,6 @@ public sealed partial class LibraryPage : Page
         SelectAllButton.Content = visibleCount > 0 && count >= visibleCount
             ? "Select none"
             : "Select all";
-    }
-
-    private void Open_Click(object sender, RoutedEventArgs e)
-    {
-        if (PagesGrid.SelectedItems.Count == 1 && PagesGrid.SelectedItems[0] is PageCardItem item)
-        {
-            Frame.Navigate(typeof(PagePreviewPage), item.Page.Id);
-        }
     }
 
     private async void Duplicate_Click(object sender, RoutedEventArgs e)
