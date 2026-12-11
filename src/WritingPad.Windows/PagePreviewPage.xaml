@@ -12,63 +12,265 @@
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <StackPanel
+        <Grid
             Padding="16"
-            Orientation="Horizontal"
-            Spacing="8">
+            ColumnSpacing="8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
             <Button
-                Click="Back_Click"
-                Content="Back" />
-            <Button
-                Click="Edit_Click"
-                Content="Edit" />
-            <Button
-                Click="Replay_Click"
-                Content="Replay" />
-            <Button
-                Click="Export_Click"
-                Content="PNG" />
-            <Button
-                Click="ExportJpeg_Click"
-                Content="JPEG" />
-            <Button
-                Click="ExportSvg_Click"
-                Content="SVG" />
-            <Button
-                Click="ExportPdf_Click"
-                Content="PDF" />
+                AutomationProperties.Name="Back"
+                Click="Back_Click">
+                <SymbolIcon Symbol="Back" />
+            </Button>
+
             <TextBox
                 x:Name="TitleBox"
-                Width="180"
-                PlaceholderText="Title" />
-            <TextBox
-                x:Name="TagsBox"
-                Width="180"
-                PlaceholderText="Tags, comma separated" />
-            <Button
-                Click="SaveMetadata_Click"
-                Content="Save metadata" />
-            <TextBlock
-                x:Name="InfoText"
+                Grid.Column="1"
+                Padding="4,0"
                 VerticalAlignment="Center"
-                Text="Loading page..." />
-        </StackPanel>
+                Background="Transparent"
+                BorderThickness="0"
+                FontSize="24"
+                LostFocus="TitleBox_LostFocus"
+                KeyDown="TitleBox_KeyDown"
+                PlaceholderText="Untitled page" />
 
-        <Border
+            <StackPanel
+                Grid.Column="2"
+                Orientation="Horizontal"
+                Spacing="8">
+                <Button
+                    AutomationProperties.Name="Edit"
+                    Click="Edit_Click"
+                    Style="{StaticResource AccentButtonStyle}">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <SymbolIcon Symbol="Edit" />
+                        <TextBlock Text="Edit" />
+                    </StackPanel>
+                </Button>
+                <Button
+                    AutomationProperties.Name="Replay"
+                    Click="Replay_Click">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <SymbolIcon Symbol="Play" />
+                        <TextBlock Text="Replay" />
+                    </StackPanel>
+                </Button>
+                <DropDownButton AutomationProperties.Name="Export">
+                    <DropDownButton.Content>
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <SymbolIcon Symbol="Upload" />
+                            <TextBlock Text="Export" />
+                        </StackPanel>
+                    </DropDownButton.Content>
+                    <DropDownButton.Flyout>
+                        <MenuFlyout>
+                            <MenuFlyoutItem
+                                Click="Export_Click"
+                                Text="PNG" />
+                            <MenuFlyoutItem
+                                Click="ExportJpeg_Click"
+                                Text="JPEG" />
+                            <MenuFlyoutItem
+                                Click="ExportSvg_Click"
+                                Text="SVG" />
+                            <MenuFlyoutItem
+                                Click="ExportPdf_Click"
+                                Text="PDF" />
+                        </MenuFlyout>
+                    </DropDownButton.Flyout>
+                </DropDownButton>
+                <ToggleButton
+                    x:Name="InfoButton"
+                    IsChecked="True"
+                    AutomationProperties.Name="Page info"
+                    Click="Info_Click">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <FontIcon Glyph="&#xE946;" />
+                        <TextBlock Text="Info" />
+                    </StackPanel>
+                </ToggleButton>
+            </StackPanel>
+        </Grid>
+
+        <TextBlock
+            x:Name="InfoText"
             Grid.Row="1"
-            Margin="16"
-            BorderBrush="#22000000"
-            BorderThickness="1">
-            <canvas:CanvasControl
-                x:Name="Canvas"
-                Draw="Canvas_Draw" />
-        </Border>
+            Padding="16,0,16,8"
+            Text="Loading page..."
+            TextTrimming="CharacterEllipsis" />
+
+        <Grid
+            Grid.Row="2"
+            Margin="16">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <Border
+                Grid.Column="0"
+                Background="White"
+                BorderBrush="#22000000"
+                BorderThickness="1">
+                <Grid>
+                    <canvas:CanvasControl
+                        x:Name="Canvas"
+                        Draw="Canvas_Draw" />
+
+                    <Border
+                        HorizontalAlignment="Right"
+                        VerticalAlignment="Bottom"
+                        Margin="12"
+                        Padding="4"
+                        Background="#F2FFFFFF"
+                        BorderBrush="#22000000"
+                        BorderThickness="1">
+                        <StackPanel Orientation="Horizontal" Spacing="4">
+                            <Button
+                                AutomationProperties.Name="Zoom out"
+                                Click="ZoomOut_Click"
+                                Content="-" />
+                            <TextBlock
+                                x:Name="ZoomText"
+                                MinWidth="48"
+                                VerticalAlignment="Center"
+                                Text="100%"
+                                TextAlignment="Center" />
+                            <Button
+                                AutomationProperties.Name="Zoom in"
+                                Click="ZoomIn_Click"
+                                Content="+" />
+                            <Button
+                                Click="ZoomFit_Click"
+                                Content="Fit" />
+                        </StackPanel>
+                    </Border>
+                </Grid>
+            </Border>
+
+            <Border
+                x:Name="InfoPanel"
+                Grid.Column="1"
+                Width="320"
+                Margin="12,0,0,0"
+                Background="#F2FFFFFF"
+                BorderBrush="#22000000"
+                BorderThickness="1">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <ScrollViewer Grid.Row="0">
+                        <StackPanel
+                            Padding="12"
+                            Spacing="12">
+                            <TextBlock
+                                FontSize="18"
+                                FontWeight="SemiBold"
+                                Text="Page Detail" />
+
+                            <TextBlock
+                                FontWeight="SemiBold"
+                                Text="Tags" />
+                            <StackPanel
+                                x:Name="TagsPanel"
+                                Orientation="Horizontal"
+                                Spacing="4" />
+                            <Grid ColumnSpacing="4">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBox
+                                    x:Name="TagBox"
+                                    KeyDown="TagBox_KeyDown"
+                                    PlaceholderText="Add tag" />
+                                <Button
+                                    Grid.Column="1"
+                                    Click="AddTag_Click"
+                                    Content="Add" />
+                            </Grid>
+
+                            <TextBlock
+                                FontWeight="SemiBold"
+                                Text="Notebook" />
+                            <ComboBox
+                                x:Name="NotebookBox"
+                                HorizontalAlignment="Stretch"
+                                SelectionChanged="NotebookBox_SelectionChanged" />
+
+                            <TextBlock
+                                FontWeight="SemiBold"
+                                Text="Page ID" />
+                            <TextBlock
+                                x:Name="PageIdText"
+                                Foreground="#555555"
+                                TextWrapping="Wrap" />
+
+                            <TextBlock
+                                FontWeight="SemiBold"
+                                Text="Modified" />
+                            <TextBlock
+                                x:Name="ModifiedText"
+                                Foreground="#555555" />
+
+                            <TextBlock
+                                FontWeight="SemiBold"
+                                Text="Segments" />
+                            <TextBlock
+                                x:Name="SegmentsText"
+                                Foreground="#555555" />
+
+                            <TextBlock
+                                FontWeight="SemiBold"
+                                Text="Points" />
+                            <TextBlock
+                                x:Name="PointsText"
+                                Foreground="#555555" />
+                        </StackPanel>
+                    </ScrollViewer>
+
+                    <Border
+                        Grid.Row="1"
+                        Padding="12"
+                        BorderBrush="#22000000"
+                        BorderThickness="0,1,0,0">
+                        <StackPanel Spacing="8">
+                            <Button
+                                HorizontalAlignment="Stretch"
+                                Click="Duplicate_Click"
+                                AutomationProperties.Name="Duplicate page">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <SymbolIcon Symbol="Copy" />
+                                    <TextBlock Text="Duplicate" />
+                                </StackPanel>
+                            </Button>
+                            <Button
+                                HorizontalAlignment="Stretch"
+                                Background="#FFC62828"
+                                Foreground="White"
+                                Click="Delete_Click"
+                                AutomationProperties.Name="Delete page">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <SymbolIcon Symbol="Delete" />
+                                    <TextBlock Text="Delete" />
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+                    </Border>
+                </Grid>
+            </Border>
+        </Grid>
     </Grid>
 </Page>
-
-
-
-

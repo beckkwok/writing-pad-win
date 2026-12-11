@@ -24,9 +24,11 @@ internal static class PageRenderer
         float width,
         float height,
         IReadOnlyList<LoadedSegment> segments,
-        IReadOnlyList<EditableTextRecord>? texts = null)
+        IReadOnlyList<EditableTextRecord>? texts = null,
+        float zoom = 1f)
     {
         session.Clear(Color.FromArgb(255, 255, 255, 255));
+        zoom = Math.Clamp(zoom, 0.05f, 10f);
 
         var allPoints = segments.SelectMany(segment => segment.Page.Points).ToList();
         if (allPoints.Count == 0 && (texts is null || texts.Count == 0))
@@ -69,6 +71,7 @@ internal static class PageRenderer
             return;
         }
 
+        scale *= zoom;
         var offsetX = ((width - (contentWidth * scale)) / 2f) - (minX * scale);
         var offsetY = ((height - (contentHeight * scale)) / 2f) - (minY * scale);
 
@@ -241,11 +244,3 @@ internal static class PageRenderer
             offsetY + ((float)noteY * scale));
     }
 }
-
-
-
-
-
-
-
-
