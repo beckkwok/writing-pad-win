@@ -188,6 +188,12 @@ public sealed partial class LiveModePage : Page
 
     private void UpdateTelemetry()
     {
+        if (_points.Count == 0)
+        {
+            TelemetryText.Text = "No session · 0 pts";
+            return;
+        }
+
         var state = _session is not null ? "● Streaming" : "Saved session";
         TelemetryText.Text = $"{state} · {_points.Count:N0} pts";
     }
