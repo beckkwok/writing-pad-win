@@ -33,6 +33,7 @@
         <Frame x:Name="RootFrame" Grid.Row="1" />
 
         <Border
+            x:Name="ConnectionFooter"
             Grid.Row="2"
             Padding="12,6"
             Background="#F3F3F3"
@@ -51,4 +52,3 @@
         </Border>
     </Grid>
 </Window>
-

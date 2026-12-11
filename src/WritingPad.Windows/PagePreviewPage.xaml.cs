@@ -2,7 +2,9 @@
 using Microsoft.Graphics.Canvas.UI.Xaml;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Navigation;
+using Windows.System;
 using WritingPad.Core.Editing;
 using WritingPad.Core.Export;
 using WritingPad.Core.Pages;
@@ -15,6 +17,11 @@ public sealed partial class PagePreviewPage : Page
     private IReadOnlyList<LoadedSegment> _segments = [];
     private PageDefinition? _pageDefinition;
     private IReadOnlyList<EditableTextRecord> _texts = [];
+    private List<string> _tags = [];
+    private NotebookStore _notebooks = new();
+    private string _currentNotebookId = "__none";
+    private bool _loading;
+    private float _zoom = 1f;
 
     public PagePreviewPage()
     {
@@ -24,33 +31,231 @@ public sealed partial class PagePreviewPage : Page
     protected override async void OnNavigatedTo(NavigationEventArgs e)
     {
         base.OnNavigatedTo(e);
-        _pageId = e.Parameter as string;
-        if (string.IsNullOrWhiteSpace(_pageId))
+        _loading = true;
+        try
         {
-            InfoText.Text = "No page selected.";
+            _pageId = e.Parameter as string;
+            if (string.IsNullOrWhiteSpace(_pageId))
+            {
+                InfoText.Text = "No page selected.";
+                return;
+            }
+
+            var catalog = await PageCatalog.LoadAsync();
+            var page = catalog.Pages.FirstOrDefault(candidate => candidate.Id == _pageId);
+            if (page is null)
+            {
+                InfoText.Text = "Page not found.";
+                return;
+            }
+
+            _pageDefinition = page;
+            _segments = catalog.Resolve(page);
+            _texts = await catalog.ResolveTextsAsync(page);
+            _tags = [.. page.Tags];
+            TitleBox.Text = page.Title;
+            RenderTags();
+            await LoadNotebooksAsync(page.Id);
+            UpdateDetails();
+            InfoText.Text = string.Empty;
+            Canvas.Invalidate();
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private async Task LoadNotebooksAsync(string pageId)
+    {
+        _notebooks = await NotebookStore.LoadAsync(PageCatalog.NotebooksPath);
+        NotebookBox.Items.Clear();
+        NotebookBox.Items.Add(new ComboBoxItem { Content = "Ungrouped", Tag = "__none" });
+        foreach (var notebook in _notebooks.Notebooks.OrderBy(item => item.SortOrder))
+        {
+            NotebookBox.Items.Add(new ComboBoxItem
+            {
+                Content = notebook.Title,
+                Tag = notebook.Id
+            });
+        }
+
+        var current = _notebooks.FindByPage(pageId);
+        var selected = NotebookBox.Items
+            .OfType<ComboBoxItem>()
+            .FirstOrDefault(item => Equals(item.Tag, current?.Id ?? "__none"))
+            ?? NotebookBox.Items.OfType<ComboBoxItem>().First();
+        NotebookBox.SelectedItem = selected;
+        _currentNotebookId = current?.Id ?? "__none";
+    }
+
+    private void UpdateDetails()
+    {
+        if (_pageDefinition is null)
+        {
             return;
         }
 
-        var catalog = await PageCatalog.LoadAsync();
-        var page = catalog.Pages.FirstOrDefault(candidate => candidate.Id == _pageId);
+        PageIdText.Text = _pageDefinition.Id;
+        ModifiedText.Text = _pageDefinition.UpdatedAt.LocalDateTime.ToString("g");
+        SegmentsText.Text = _segments.Count.ToString();
+        PointsText.Text = _segments.Sum(segment => segment.Page.Points.Count).ToString();
+    }
+
+    private void RenderTags()
+    {
+        TagsPanel.Children.Clear();
+        foreach (var tag in _tags)
+        {
+            var button = new Button
+            {
+                Content = $"{tag}  ×",
+                Padding = new Thickness(8, 2, 8, 2),
+                Tag = tag
+            };
+            button.Click += RemoveTag_Click;
+            TagsPanel.Children.Add(button);
+        }
+    }
+
+    private async void RemoveTag_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button button || button.Tag is not string tag)
+        {
+            return;
+        }
+
+        _tags.RemoveAll(candidate => candidate.Equals(tag, StringComparison.OrdinalIgnoreCase));
+        RenderTags();
+        await SaveMetadataAsync();
+    }
+
+    private async void AddTag_Click(object sender, RoutedEventArgs e)
+    {
+        await AddTagAsync();
+    }
+
+    private async void TagBox_KeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key == VirtualKey.Enter)
+        {
+            e.Handled = true;
+            await AddTagAsync();
+        }
+    }
+
+    private async Task AddTagAsync()
+    {
+        var tag = TagBox.Text.Trim();
+        if (tag.Length == 0)
+        {
+            return;
+        }
+
+        TagBox.Text = string.Empty;
+        if (_tags.Any(existing => existing.Equals(tag, StringComparison.OrdinalIgnoreCase)))
+        {
+            return;
+        }
+
+        _tags.Add(tag);
+        RenderTags();
+        await SaveMetadataAsync();
+    }
+
+    private async void TitleBox_LostFocus(object sender, RoutedEventArgs e)
+    {
+        await SaveMetadataAsync();
+    }
+
+    private async void TitleBox_KeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key == VirtualKey.Enter)
+        {
+            e.Handled = true;
+            await SaveMetadataAsync();
+        }
+    }
+
+    private async void NotebookBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loading
+            || _pageDefinition is null
+            || NotebookBox.SelectedItem is not ComboBoxItem item)
+        {
+            return;
+        }
+
+        var id = item.Tag?.ToString() ?? "__none";
+        if (id == _currentNotebookId)
+        {
+            return;
+        }
+
+        _currentNotebookId = id;
+        var notebookId = id == "__none" ? null : id;
+        var now = DateTimeOffset.UtcNow;
+        _notebooks.MovePage(_pageDefinition.Id, notebookId, now);
+        await _notebooks.SaveAsync(PageCatalog.NotebooksPath);
+        InfoText.Text = "Notebook updated.";
+    }
+
+    private async Task SaveMetadataAsync()
+    {
+        if (_loading || _pageDefinition is null)
+        {
+            return;
+        }
+
+        var store = await PageStore.LoadAsync(PageCatalog.PagesPath);
+        var page = store.Pages.FirstOrDefault(candidate => candidate.Id == _pageDefinition.Id);
         if (page is null)
         {
             InfoText.Text = "Page not found.";
             return;
         }
 
-        _pageDefinition = page;
-        _segments = catalog.Resolve(page);
-        _texts = await catalog.ResolveTextsAsync(page);
-        TitleBox.Text = page.Title;
-        TagsBox.Text = string.Join(", ", page.Tags);
-        InfoText.Text =
-            $"Page {page.Id[..8]} | {page.UpdatedAt.LocalDateTime:g} | " +
-            $"{_segments.Count} segments | {_segments.Sum(segment => segment.Page.Points.Count)} points";
-        Canvas.Invalidate();
+        _pageDefinition = store.UpdateMetadata(page, TitleBox.Text, _tags, DateTimeOffset.UtcNow);
+        await store.SaveAsync(PageCatalog.PagesPath);
+        UpdateDetails();
+        InfoText.Text = "Page details saved.";
     }
 
-    private async void SaveMetadata_Click(object sender, RoutedEventArgs e)
+    private void Details_Click(object sender, RoutedEventArgs e)
+    {
+        var visible = DetailsPanel.Visibility != Visibility.Visible;
+        DetailsPanel.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+        DetailsButton.Content = visible ? "Hide details" : "Details";
+    }
+
+    private async void Back_Click(object sender, RoutedEventArgs e)
+    {
+        await SaveMetadataAsync();
+        if (Frame.CanGoBack)
+        {
+            Frame.GoBack();
+        }
+    }
+
+    private async void Edit_Click(object sender, RoutedEventArgs e)
+    {
+        await SaveMetadataAsync();
+        if (_pageId is not null)
+        {
+            Frame.Navigate(typeof(EditPagePage), _pageId);
+        }
+    }
+
+    private async void Replay_Click(object sender, RoutedEventArgs e)
+    {
+        await SaveMetadataAsync();
+        if (_pageId is not null)
+        {
+            Frame.Navigate(typeof(ReplayPage), _pageId);
+        }
+    }
+
+    private async void Duplicate_Click(object sender, RoutedEventArgs e)
     {
         if (_pageDefinition is null)
         {
@@ -65,33 +270,42 @@ public sealed partial class PagePreviewPage : Page
             return;
         }
 
-        var tags = TagsBox.Text.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        _pageDefinition = store.UpdateMetadata(page, TitleBox.Text, tags, DateTimeOffset.UtcNow);
+        var copy = store.DuplicatePage(page, DateTimeOffset.UtcNow);
         await store.SaveAsync(PageCatalog.PagesPath);
-        InfoText.Text = "Metadata saved.";
+        Frame.Navigate(typeof(PagePreviewPage), copy.Id);
     }
 
-    private void Back_Click(object sender, RoutedEventArgs e)
+    private async void Delete_Click(object sender, RoutedEventArgs e)
     {
+        if (_pageDefinition is null)
+        {
+            return;
+        }
+
+        var dialog = new ContentDialog
+        {
+            Title = "Delete page?",
+            Content = "Delete this page from the library? Segment files are kept.",
+            PrimaryButtonText = "Delete",
+            CloseButtonText = "Cancel",
+            XamlRoot = XamlRoot
+        };
+
+        if (await dialog.ShowAsync() != ContentDialogResult.Primary)
+        {
+            return;
+        }
+
+        var store = await PageStore.LoadAsync(PageCatalog.PagesPath);
+        store.DeletePage(_pageDefinition.Id);
+        await store.SaveAsync(PageCatalog.PagesPath);
         if (Frame.CanGoBack)
         {
             Frame.GoBack();
         }
-    }
-
-    private void Edit_Click(object sender, RoutedEventArgs e)
-    {
-        if (_pageId is not null)
+        else
         {
-            Frame.Navigate(typeof(EditPagePage), _pageId);
-        }
-    }
-
-    private void Replay_Click(object sender, RoutedEventArgs e)
-    {
-        if (_pageId is not null)
-        {
-            Frame.Navigate(typeof(ReplayPage), _pageId);
+            Frame.Navigate(typeof(LibraryPage));
         }
     }
 
@@ -162,6 +376,28 @@ public sealed partial class PagePreviewPage : Page
         return true;
     }
 
+    private void ZoomIn_Click(object sender, RoutedEventArgs e)
+    {
+        SetZoom(_zoom + 0.1f);
+    }
+
+    private void ZoomOut_Click(object sender, RoutedEventArgs e)
+    {
+        SetZoom(_zoom - 0.1f);
+    }
+
+    private void ZoomFit_Click(object sender, RoutedEventArgs e)
+    {
+        SetZoom(1f);
+    }
+
+    private void SetZoom(float zoom)
+    {
+        _zoom = Math.Clamp(zoom, 0.25f, 3f);
+        ZoomText.Text = $"{_zoom * 100:0}%";
+        Canvas.Invalidate();
+    }
+
     private void Canvas_Draw(CanvasControl sender, CanvasDrawEventArgs args)
     {
         PageRenderer.DrawSegments(
@@ -169,15 +405,7 @@ public sealed partial class PagePreviewPage : Page
             (float)sender.ActualWidth,
             (float)sender.ActualHeight,
             _segments,
-            _texts);
+            _texts,
+            _zoom);
     }
 }
-
-
-
-
-
-
-
-
-
