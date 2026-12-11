@@ -7,7 +7,8 @@ Related: issues #54, #79, #92
 ## Implemented
 
 - Removed the device connection/battery readout from the Library notebook pane footer.
-- Kept Slate address and local reload in the pane footer.
+- Removed the Slate device label/address from the pane footer; the address field remains hidden for Sync compatibility.
+- Kept the local reload action in the pane footer.
 - Added a compact device status area to the Library main header:
   - grey/green connection light
   - short Connected / Not connected label

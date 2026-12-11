@@ -36,11 +36,13 @@
                 Spacing="4">
                 <TextBlock
                     FontWeight="SemiBold"
-                    Text="Slate device" />
+                    Text="Slate device"
+                    Visibility="Collapsed" />
                 <TextBox
                     x:Name="SlateAddressBox"
                     Text="FC0194D94160"
-                    PlaceholderText="Slate address" />
+                    PlaceholderText="Slate address"
+                    Visibility="Collapsed" />
                 <Button
                     Click="Reload_Click"
                     Content="Reload local pages"
