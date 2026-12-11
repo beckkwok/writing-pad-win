@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8" ?>
+﻿<?xml version="1.0" encoding="utf-8" ?>
 <Page
     x:Class="WritingPad_Windows.LiveModePage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
@@ -12,49 +12,191 @@
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <StackPanel
+        <Grid
             Padding="16"
-            Orientation="Horizontal"
-            Spacing="8">
-            <Button
-                Click="Back_Click"
-                Content="Back" />
-            <Button
-                x:Name="StartButton"
-                Click="Start_Click"
-                Content="Start live mode" />
-            <Button
-                x:Name="StopButton"
-                Click="Stop_Click"
-                Content="Stop"
-                IsEnabled="False" />
-            <Button
-                Click="Export_Click"
-                Content="Export PNG" />
-            <Button
-                Click="SaveAsPage_Click"
-                Content="Save as page" />
-            <TextBox
-                x:Name="AddressBox"
-                Width="150"
-                Text="FC0194D94160" />
-            <TextBlock
-                x:Name="StatusText"
-                VerticalAlignment="Center"
-                Text="Idle." />
-        </StackPanel>
+            ColumnSpacing="8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
 
-        <Border
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <Button
+                    AutomationProperties.Name="Back"
+                    Click="Back_Click">
+                    <SymbolIcon Symbol="Back" />
+                </Button>
+                <TextBlock
+                    VerticalAlignment="Center"
+                    FontSize="24"
+                    FontWeight="SemiBold"
+                    Text="Live Mode" />
+            </StackPanel>
+
+            <StackPanel
+                Grid.Column="2"
+                Orientation="Horizontal"
+                Spacing="8">
+                <Button
+                    x:Name="DevicePillButton"
+                    Padding="8,4">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <Ellipse
+                            x:Name="StatusLight"
+                            Width="10"
+                            Height="10"
+                            Fill="#999999" />
+                        <TextBlock
+                            x:Name="DeviceStatusText"
+                            VerticalAlignment="Center"
+                            Text="Disconnected" />
+                        <TextBlock
+                            VerticalAlignment="Center"
+                            Foreground="#777777"
+                            Text="·" />
+                        <TextBlock
+                            x:Name="DeviceAddressText"
+                            VerticalAlignment="Center"
+                            Text="FC0194D94160" />
+                        <FontIcon
+                            VerticalAlignment="Center"
+                            FontSize="10"
+                            Glyph="&#xE70D;" />
+                    </StackPanel>
+                    <Button.Flyout>
+                        <Flyout>
+                            <StackPanel
+                                Width="260"
+                                Spacing="8">
+                                <TextBlock
+                                    FontWeight="SemiBold"
+                                    Text="Slate device" />
+                                <TextBox
+                                    x:Name="AddressBox"
+                                    Text="FC0194D94160"
+                                    TextChanged="AddressBox_TextChanged" />
+                                <TextBlock
+                                    x:Name="BatteryDetailText"
+                                    Foreground="#555555"
+                                    Text="Battery: --" />
+                                <Button
+                                    Click="Reconnect_Click"
+                                    Content="Reconnect" />
+                                <Button
+                                    Click="ClearCanvas_Click"
+                                    Content="Clear canvas" />
+                            </StackPanel>
+                        </Flyout>
+                    </Button.Flyout>
+                </Button>
+
+                <Button
+                    x:Name="SessionButton"
+                    Click="SessionButton_Click"
+                    Content="Start Live"
+                    Style="{StaticResource AccentButtonStyle}" />
+
+                <Button
+                    x:Name="SaveAsPageButton"
+                    Click="SaveAsPage_Click"
+                    Content="Save as page" />
+
+                <DropDownButton AutomationProperties.Name="Export">
+                    <DropDownButton.Content>
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <SymbolIcon Symbol="Upload" />
+                            <TextBlock Text="Export" />
+                        </StackPanel>
+                    </DropDownButton.Content>
+                    <DropDownButton.Flyout>
+                        <MenuFlyout>
+                            <MenuFlyoutItem
+                                Click="Export_Click"
+                                Text="PNG" />
+                            <MenuFlyoutItem
+                                Click="ExportJpeg_Click"
+                                Text="JPEG" />
+                            <MenuFlyoutItem
+                                Click="ExportSvg_Click"
+                                Text="SVG" />
+                            <MenuFlyoutItem
+                                Click="ExportPdf_Click"
+                                Text="PDF" />
+                        </MenuFlyout>
+                    </DropDownButton.Flyout>
+                </DropDownButton>
+            </StackPanel>
+        </Grid>
+
+        <TextBlock
+            x:Name="StatusText"
             Grid.Row="1"
-            Margin="16"
-            BorderBrush="#22000000"
-            BorderThickness="1">
-            <canvas:CanvasControl
-                x:Name="Canvas"
-                Draw="Canvas_Draw" />
-        </Border>
+            Padding="16,0,16,8"
+            Text="Idle."
+            TextTrimming="CharacterEllipsis" />
+
+        <Grid
+            Grid.Row="2"
+            Margin="16">
+            <Border
+                Background="White"
+                BorderBrush="#22000000"
+                BorderThickness="1">
+                <Grid>
+                    <canvas:CanvasControl
+                        x:Name="Canvas"
+                        Draw="Canvas_Draw" />
+
+                    <Border
+                        HorizontalAlignment="Left"
+                        VerticalAlignment="Bottom"
+                        Margin="12"
+                        Padding="6,2"
+                        IsHitTestVisible="False"
+                        Background="#D9FFFFFF"
+                        BorderBrush="#22000000"
+                        BorderThickness="1">
+                        <TextBlock
+                            x:Name="TelemetryText"
+                            Foreground="#555555"
+                            Text="Saved session · 0 pts" />
+                    </Border>
+
+                    <Border
+                        HorizontalAlignment="Right"
+                        VerticalAlignment="Bottom"
+                        Margin="12"
+                        Padding="4"
+                        Background="#F2FFFFFF"
+                        BorderBrush="#22000000"
+                        BorderThickness="1">
+                        <StackPanel Orientation="Horizontal" Spacing="4">
+                            <Button
+                                AutomationProperties.Name="Zoom out"
+                                Click="ZoomOut_Click"
+                                Content="-" />
+                            <TextBlock
+                                x:Name="ZoomText"
+                                MinWidth="48"
+                                VerticalAlignment="Center"
+                                Text="100%"
+                                TextAlignment="Center" />
+                            <Button
+                                AutomationProperties.Name="Zoom in"
+                                Click="ZoomIn_Click"
+                                Content="+" />
+                            <Button
+                                Click="ZoomFit_Click"
+                                Content="Fit" />
+                        </StackPanel>
+                    </Border>
+                </Grid>
+            </Border>
+        </Grid>
     </Grid>
 </Page>

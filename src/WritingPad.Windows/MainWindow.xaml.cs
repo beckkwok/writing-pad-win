@@ -82,6 +82,7 @@ public sealed partial class MainWindow : Window
         ConnectionFooter.Visibility =
             e.SourcePageType == typeof(LibraryPage)
             || e.SourcePageType == typeof(PagePreviewPage)
+            || e.SourcePageType == typeof(LiveModePage)
             ? Visibility.Collapsed
             : Visibility.Visible;
     }
@@ -120,4 +121,3 @@ public sealed partial class MainWindow : Window
             : status.SuggestedAction;
     }
 }
-

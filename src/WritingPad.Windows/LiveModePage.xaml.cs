@@ -8,8 +8,11 @@ using Microsoft.Graphics.Canvas;
 using Microsoft.Graphics.Canvas.UI.Xaml;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
 using Windows.UI;
 using WritingPad.Core.Connectivity;
+using WritingPad.Core.Editing;
+using WritingPad.Core.Export;
 using WritingPad.Core.Live;
 using WritingPad.Core.Pages;
 using WritingPad.Core.Recorded;
@@ -45,6 +48,7 @@ public sealed partial class LiveModePage : Page
     private int _lastSavedPointCount;
     private bool _hasUnsavedPage;
     private bool _isReconnecting;
+    private float _zoom = 1f;
 
     public LiveModePage()
     {
@@ -52,7 +56,7 @@ public sealed partial class LiveModePage : Page
         _timer.Tick += OnTimerTick;
         _autoSaveTimer.Tick += OnAutoSaveTick;
         Loaded += OnLoaded;
-        Unloaded += async (_, _) => await StopSessionAsync();
+        Unloaded += OnUnloaded;
     }
 
     private LiveModeSession CreateSession()
@@ -80,6 +84,11 @@ public sealed partial class LiveModePage : Page
 
     private async void OnLoaded(object sender, RoutedEventArgs e)
     {
+        ConnectionStatusService.Current.Changed += OnConnectionStatusChanged;
+        BatteryStatusService.Current.Changed += OnBatteryChanged;
+        UpdateSessionButton();
+        UpdateDeviceStatus();
+
         var result = await LiveSessionStore.LoadAsync(_lastSessionPath);
         if (result.Status == LiveSessionLoadStatus.Loaded && result.Points.Count > 0)
         {
@@ -97,9 +106,134 @@ public sealed partial class LiveModePage : Page
             await AppendLiveLogAsync(result.Exception);
             StatusText.Text = $"Could not load last live session: {result.Exception.Message}";
         }
+
+        UpdateTelemetry();
     }
 
-    private async void Start_Click(object sender, RoutedEventArgs e)
+    private async void OnUnloaded(object sender, RoutedEventArgs e)
+    {
+        ConnectionStatusService.Current.Changed -= OnConnectionStatusChanged;
+        BatteryStatusService.Current.Changed -= OnBatteryChanged;
+        await StopSessionAsync();
+    }
+
+    private void OnConnectionStatusChanged(ConnectionStatus status)
+    {
+        DispatcherQueue.TryEnqueue(UpdateDeviceStatus);
+    }
+
+    private void OnBatteryChanged()
+    {
+        DispatcherQueue.TryEnqueue(UpdateDeviceStatus);
+    }
+
+    private void UpdateSessionButton()
+    {
+        var active = _session is not null || _isReconnecting;
+        SessionButton.Content = active ? "Stop Live" : "Start Live";
+        SessionButton.Background = new SolidColorBrush(active
+            ? Color.FromArgb(255, 198, 40, 40)
+            : Color.FromArgb(255, 0, 120, 212));
+        SessionButton.Foreground = new SolidColorBrush(Color.FromArgb(255, 255, 255, 255));
+        UpdateDeviceStatus();
+        UpdateTelemetry();
+    }
+
+    private void UpdateDeviceStatus()
+    {
+        var connected = _session is not null
+            || _isReconnecting
+            || ConnectionStatusService.Current.Status.IsConnected;
+        StatusLight.Fill = new SolidColorBrush(connected
+            ? Color.FromArgb(255, 46, 125, 50)
+            : Color.FromArgb(255, 150, 150, 150));
+        DeviceStatusText.Text = _session is not null
+            ? "Live"
+            : _isReconnecting
+                ? "Reconnecting"
+                : connected
+                    ? "Connected"
+                    : "Disconnected";
+        DeviceAddressText.Text = AddressBox.Text;
+        var reading = BatteryStatusService.Current.Reading;
+        BatteryDetailText.Text = reading is null
+            ? "Battery: --"
+            : $"Battery: {reading.Value.Level}%";
+    }
+
+    private void UpdateTelemetry()
+    {
+        var state = _session is not null ? "● Streaming" : "Saved session";
+        TelemetryText.Text = $"{state} · {_points.Count:N0} pts";
+    }
+
+    private void AddressBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        DeviceAddressText.Text = AddressBox.Text;
+    }
+
+    private async void Reconnect_Click(object sender, RoutedEventArgs e)
+    {
+        if (_reconnectCancellation is not null)
+        {
+            _reconnectCancellation.Cancel();
+            _isReconnecting = false;
+        }
+
+        if (_session is not null)
+        {
+            await StopSessionAsync();
+        }
+
+        await StartLiveAsync();
+    }
+
+    private async void ClearCanvas_Click(object sender, RoutedEventArgs e)
+    {
+        if (_points.Count == 0)
+        {
+            return;
+        }
+
+        var dialog = new ContentDialog
+        {
+            Title = "Clear canvas?",
+            Content = "Discard the current live drawing and clear the saved session?",
+            PrimaryButtonText = "Clear",
+            CloseButtonText = "Cancel",
+            XamlRoot = XamlRoot
+        };
+
+        if (await dialog.ShowAsync() != ContentDialogResult.Primary)
+        {
+            return;
+        }
+
+        _points.Clear();
+        while (_incoming.TryDequeue(out _))
+        {
+        }
+
+        ClearLastSession();
+        _hasUnsavedPage = false;
+        StatusText.Text = "Canvas cleared.";
+        UpdateTelemetry();
+        Canvas.Invalidate();
+    }
+    private async void SessionButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_session is null && !_isReconnecting)
+        {
+            await StartLiveAsync();
+        }
+        else
+        {
+            await StopSessionAsync();
+            StatusText.Text = _points.Count == 0 ? "Stopped." : $"Stopped | {_points.Count} points";
+        }
+    }
+
+    private async Task StartLiveAsync()
     {
         if (_session is not null || _isReconnecting)
         {
@@ -135,8 +269,7 @@ public sealed partial class LiveModePage : Page
 
         _session = CreateSession();
 
-        StartButton.IsEnabled = false;
-        StopButton.IsEnabled = true;
+        UpdateSessionButton();
         StatusText.Text = "Starting live mode...";
 
         try
@@ -158,12 +291,6 @@ public sealed partial class LiveModePage : Page
                 });
             await AppendLiveLogAsync(exception);
         }
-    }
-
-    private async void Stop_Click(object sender, RoutedEventArgs e)
-    {
-        await StopSessionAsync();
-        StatusText.Text = _points.Count == 0 ? "Stopped." : $"Stopped | {_points.Count} points";
     }
 
     private async void Back_Click(object sender, RoutedEventArgs e)
@@ -193,6 +320,7 @@ public sealed partial class LiveModePage : Page
         {
             _hasUnsavedPage = true;
             StatusText.Text = $"Live mode | {_points.Count} points";
+            UpdateTelemetry();
             Canvas.Invalidate();
         }
     }
@@ -234,8 +362,7 @@ public sealed partial class LiveModePage : Page
         }
 
         await SaveLastSessionAsync();
-        StartButton.IsEnabled = false;
-        StopButton.IsEnabled = true;
+        UpdateSessionButton();
         StatusText.Text = "Slate disconnected. Reconnecting...";
         ConnectionStatusService.Current.Set(ConnectionStatus.Reconnecting);
         _ = ReconnectAsync();
@@ -275,6 +402,7 @@ public sealed partial class LiveModePage : Page
                     cancellation.Token.ThrowIfCancellationRequested();
                     _session = candidate;
                     _isReconnecting = false;
+                    UpdateSessionButton();
                     _timer.Start();
                     _autoSaveTimer.Start();
                     StatusText.Text = "Reconnected. Live mode active.";
@@ -328,8 +456,7 @@ public sealed partial class LiveModePage : Page
     private void FailReconnect(string message)
     {
         _isReconnecting = false;
-        StartButton.IsEnabled = true;
-        StopButton.IsEnabled = false;
+        UpdateSessionButton();
         StatusText.Text = $"{message} Your drawing is saved locally; save as page or try again.";
         ConnectionStatusService.Current.Set(
             ConnectionStatus.Failed(ConnectionFailureReason.PadDisconnected, hasUnsavedData: true) with
@@ -351,8 +478,7 @@ public sealed partial class LiveModePage : Page
             await session.DisposeAsync();
         }
 
-        StartButton.IsEnabled = true;
-        StopButton.IsEnabled = false;
+        UpdateSessionButton();
         await SaveLastSessionAsync();
     }
 
@@ -394,7 +520,7 @@ public sealed partial class LiveModePage : Page
 
     private void Canvas_Draw(CanvasControl sender, CanvasDrawEventArgs args)
     {
-        DrawLive(args.DrawingSession, (float)sender.ActualWidth, (float)sender.ActualHeight);
+        DrawLive(args.DrawingSession, (float)sender.ActualWidth, (float)sender.ActualHeight, _zoom);
     }
 
     private async void SaveAsPage_Click(object sender, RoutedEventArgs e)
@@ -429,6 +555,7 @@ public sealed partial class LiveModePage : Page
         await store.SaveAsync(pagesPath);
         _hasUnsavedPage = false;
         StatusText.Text = $"Saved live session as page {page.Id[..8]}";
+        UpdateTelemetry();
         return true;
     }
 
@@ -509,25 +636,124 @@ public sealed partial class LiveModePage : Page
 
     private async void Export_Click(object sender, RoutedEventArgs e)
     {
+        if (!CanExport())
+        {
+            return;
+        }
+
+        var path = Path.Combine(GetExportDirectory(), "live.png");
+        await PageRenderer.RenderPageToPngAsync(CreateLiveSegments(), 1400, 900, path);
+        StatusText.Text = $"Exported {path}";
+    }
+
+    private async void ExportJpeg_Click(object sender, RoutedEventArgs e)
+    {
+        if (!CanExport())
+        {
+            return;
+        }
+
+        var path = Path.Combine(GetExportDirectory(), "live.jpg");
+        await PageRenderer.RenderPageToImageAsync(
+            CreateLiveSegments(),
+            1400,
+            1900,
+            path,
+            CanvasBitmapFileFormat.Jpeg);
+        StatusText.Text = $"Exported {path}";
+    }
+
+    private void ExportSvg_Click(object sender, RoutedEventArgs e)
+    {
+        if (!CanExport())
+        {
+            return;
+        }
+
+        var path = Path.Combine(GetExportDirectory(), "live.svg");
+        var page = CreateLivePage();
+        var strokes = StrokeExtractor.Extract([page]);
+        File.WriteAllText(path, SvgExporter.Export(strokes));
+        StatusText.Text = $"Exported {path}";
+    }
+
+    private async void ExportPdf_Click(object sender, RoutedEventArgs e)
+    {
+        if (!CanExport())
+        {
+            return;
+        }
+
+        var path = Path.Combine(GetExportDirectory(), "live.pdf");
+        await PageRenderer.RenderPageToPdfAsync(CreateLiveSegments(), 1400, 1900, path);
+        StatusText.Text = $"Exported {path}";
+    }
+
+    private bool CanExport()
+    {
+        if (_points.Count == 0)
+        {
+            StatusText.Text = "Nothing to export.";
+            return false;
+        }
+
+        return true;
+    }
+
+    private static string GetExportDirectory()
+    {
         var directory = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "WritingPad",
             "exports");
         Directory.CreateDirectory(directory);
-        var path = Path.Combine(directory, "live.png");
-
-        using var device = CanvasDevice.GetSharedDevice();
-        using var renderTarget = new CanvasRenderTarget(device, 1400, 900, 96);
-        using (var drawingSession = renderTarget.CreateDrawingSession())
-        {
-            DrawLive(drawingSession, 1400, 900);
-        }
-
-        await renderTarget.SaveAsync(path, CanvasBitmapFileFormat.Png);
-        StatusText.Text = $"Exported {path}";
+        return directory;
     }
 
-    private void DrawLive(CanvasDrawingSession session, float width, float height)
+    private IReadOnlyList<LoadedSegment> CreateLiveSegments()
+    {
+        var page = CreateLivePage();
+        var id = GetSessionId(_points);
+        var info = new ImportSegment(
+            id,
+            string.Empty,
+            DateTimeOffset.UtcNow,
+            _points.Count,
+            _points.Count(point => point.Phase == RecordedPointPhase.Begin),
+            0,
+            0);
+        return [new LoadedSegment(info, page)];
+    }
+
+    private RecordedPage CreateLivePage()
+    {
+        var page = new RecordedPage { FileVersion = 0 };
+        page.Points.AddRange(_points);
+        return page;
+    }
+
+    private void ZoomIn_Click(object sender, RoutedEventArgs e)
+    {
+        SetZoom(_zoom + 0.1f);
+    }
+
+    private void ZoomOut_Click(object sender, RoutedEventArgs e)
+    {
+        SetZoom(_zoom - 0.1f);
+    }
+
+    private void ZoomFit_Click(object sender, RoutedEventArgs e)
+    {
+        SetZoom(1f);
+    }
+
+    private void SetZoom(float zoom)
+    {
+        _zoom = Math.Clamp(zoom, 0.25f, 3f);
+        ZoomText.Text = $"{_zoom * 100:0}%";
+        Canvas.Invalidate();
+    }
+    private void DrawLive(CanvasDrawingSession session, float width, float height, float zoom = 1f)
     {
         session.Clear(Color.FromArgb(255, 255, 255, 255));
 
@@ -540,6 +766,7 @@ public sealed partial class LiveModePage : Page
             return;
         }
 
+        scale *= Math.Clamp(zoom, 0.05f, 10f);
         var offsetX = (width - ((float)NoteWidth * scale)) / 2f;
         var offsetY = (height - ((float)NoteHeight * scale)) / 2f;
         session.DrawRectangle(
@@ -588,10 +815,3 @@ public sealed partial class LiveModePage : Page
             offsetY + ((float)noteY * scale));
     }
 }
-
-
-
-
-
-
-
