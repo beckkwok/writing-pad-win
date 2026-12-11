@@ -7,6 +7,7 @@ using Microsoft.Graphics.Canvas.Text;
 using Microsoft.Graphics.Canvas.UI.Xaml;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Navigation;
 using Windows.Foundation;
@@ -39,6 +40,9 @@ public sealed partial class EditPagePage : Page
     private readonly List<Point> _lassoPoints = [];
     private readonly List<Point> _eraserPoints = [];
     private readonly List<RecordedPoint> _penPoints = [];
+    private double _textFontSize = 1200;
+    private string _textColor = "#FF18488C";
+    private bool _updatingTextFormat;
 
     private PageDefinition? _page;
     private EditablePageDocument? _document;
@@ -72,6 +76,11 @@ public sealed partial class EditPagePage : Page
     public EditPagePage()
     {
         InitializeComponent();
+        _updatingTextFormat = true;
+        TextSizePresetBox.SelectedIndex = 1;
+        TextSizeBox.Value = _textFontSize;
+        TextColorBox.SelectedIndex = 0;
+        _updatingTextFormat = false;
         Unloaded += async (_, _) => await SaveHistoryAsync();
     }
 
@@ -220,10 +229,126 @@ public sealed partial class EditPagePage : Page
         SplitLayerButton.IsEnabled = layer is not null && layer.Strokes.Count >= 2;
         CopyLayerButton.IsEnabled = layer is not null;
         PasteLayerButton.IsEnabled = _layerClipboard is not null;
-        ToggleVisibilityButton.IsEnabled = layer is not null;
-        ToggleVisibilityButton.Content = layer is { IsVisible: false } ? "Show" : "Hide";
     }
 
+    private void Layers_Click(object sender, RoutedEventArgs e)
+    {
+        var visible = LayersPanel.Visibility != Visibility.Visible;
+        LayersPanel.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+        LayersToggleButton.Content = visible ? "Layers" : "Show layers";
+    }
+
+    private void LayerVisibility_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not ToggleButton toggle
+            || toggle.DataContext is not LayerListItem item
+            || _document is null
+            || !BeginLayerEdit())
+        {
+            return;
+        }
+
+        if (!LayerOperations.ToggleVisibility(_document, item.Layer.Id))
+        {
+            _undo.Pop();
+            return;
+        }
+
+        AfterLayerChange(item.Layer.Id);
+    }
+
+    private void TextSizePresetBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_updatingTextFormat
+            || TextSizePresetBox.SelectedItem is not ComboBoxItem item
+            || !double.TryParse(item.Tag?.ToString(), out var size))
+        {
+            return;
+        }
+
+        _textFontSize = size;
+        _updatingTextFormat = true;
+        TextSizeBox.Value = size;
+        _updatingTextFormat = false;
+        ApplyTextFormatToSelection();
+    }
+
+    private void TextSizeBox_ValueChanged(NumberBox sender, NumberBoxValueChangedEventArgs args)
+    {
+        if (_updatingTextFormat || double.IsNaN(args.NewValue))
+        {
+            return;
+        }
+
+        _textFontSize = args.NewValue;
+        _updatingTextFormat = true;
+        var matching = TextSizePresetBox.Items
+            .OfType<ComboBoxItem>()
+            .FirstOrDefault(item => item.Tag?.ToString() == args.NewValue.ToString("0"));
+        TextSizePresetBox.SelectedItem = matching;
+        _updatingTextFormat = false;
+        ApplyTextFormatToSelection();
+    }
+
+    private void TextColorBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_updatingTextFormat
+            || TextColorBox.SelectedItem is not ComboBoxItem item)
+        {
+            return;
+        }
+
+        _textColor = item.Tag?.ToString() ?? "#FF18488C";
+        ApplyTextFormatToSelection();
+    }
+
+    private void ApplyTextFormatToSelection()
+    {
+        if (_document is null || _selectedTextId is null)
+        {
+            return;
+        }
+
+        var text = _document.Texts.FirstOrDefault(item => item.Id == _selectedTextId);
+        if (text is null
+            || (text.FontSize == _textFontSize
+                && text.Color.Equals(_textColor, StringComparison.OrdinalIgnoreCase)))
+        {
+            return;
+        }
+
+        if (!BeginLayerEdit())
+        {
+            return;
+        }
+
+        var index = _document.Texts.FindIndex(item => item.Id == text.Id);
+        _document.Texts[index] = text with
+        {
+            FontSize = _textFontSize,
+            Color = _textColor
+        };
+        UpdateInfo();
+        Canvas.Invalidate();
+    }
+
+    private void SyncTextFormatControls(EditableTextRecord? text)
+    {
+        _updatingTextFormat = true;
+        _textFontSize = text?.FontSize ?? 1200;
+        _textColor = text?.Color ?? "#FF18488C";
+        TextSizeBox.Value = _textFontSize;
+        TextSizePresetBox.SelectedItem = TextSizePresetBox.Items
+            .OfType<ComboBoxItem>()
+            .FirstOrDefault(item => item.Tag?.ToString() == _textFontSize.ToString("0"));
+        TextColorBox.SelectedItem = TextColorBox.Items
+            .OfType<ComboBoxItem>()
+            .FirstOrDefault(item => string.Equals(
+                item.Tag?.ToString(),
+                _textColor,
+                StringComparison.OrdinalIgnoreCase));
+        _updatingTextFormat = false;
+    }
     private bool BeginLayerEdit()
     {
         if (_document is null)
@@ -538,18 +663,8 @@ public sealed partial class EditPagePage : Page
             TextWrapping = TextWrapping.Wrap,
             Height = 100
         };
-        var sizeBox = new ComboBox { SelectedIndex = 1 };
-        sizeBox.Items.Add(new ComboBoxItem { Content = "Small", Tag = "800" });
-        sizeBox.Items.Add(new ComboBoxItem { Content = "Medium", Tag = "1200" });
-        sizeBox.Items.Add(new ComboBoxItem { Content = "Large", Tag = "1600" });
-        var colorBox = new ComboBox { SelectedIndex = 0 };
-        colorBox.Items.Add(new ComboBoxItem { Content = "Blue", Tag = "#FF18488C" });
-        colorBox.Items.Add(new ComboBoxItem { Content = "Black", Tag = "#FF000000" });
-        colorBox.Items.Add(new ComboBoxItem { Content = "Red", Tag = "#FFC62828" });
         var panel = new StackPanel { Spacing = 8 };
         panel.Children.Add(textBox);
-        panel.Children.Add(sizeBox);
-        panel.Children.Add(colorBox);
 
         var dialog = new ContentDialog
         {
@@ -568,18 +683,14 @@ public sealed partial class EditPagePage : Page
             return;
         }
 
-        var fontSize = double.TryParse(
-            (sizeBox.SelectedItem as ComboBoxItem)?.Tag?.ToString(),
-            out var parsedSize) ? parsedSize : 1200;
-        var color = (colorBox.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "#FF18488C";
         _document.Texts.Add(new EditableTextRecord(
             Guid.NewGuid().ToString("N"),
             textBox.Text.Trim(),
             point.X,
             point.Y,
-            fontSize,
+            _textFontSize,
             "Segoe UI",
-            color));
+            _textColor));
         UpdateButtons();
         UpdateInfo();
         Canvas.Invalidate();
@@ -927,6 +1038,7 @@ public sealed partial class EditPagePage : Page
             if (hit is not null)
             {
                 _selectedTextId = hit.Id;
+                SyncTextFormatControls(hit);
                 _textDragOffsetX = hit.X - selection.X;
                 _textDragOffsetY = hit.Y - selection.Y;
                 _draggingText = true;
@@ -967,7 +1079,7 @@ public sealed partial class EditPagePage : Page
             return;
         }
 
-        if (!_erasing && !lasso && _selected.Count > 0)
+        if (!_erasing && _selected.Count > 0)
         {
             var (scale, offsetX, offsetY) = GetTransform((float)Canvas.ActualWidth, (float)Canvas.ActualHeight);
             var notePoint = ScreenToNote(_dragStart, scale, offsetX, offsetY);
@@ -1265,6 +1377,17 @@ public sealed partial class EditPagePage : Page
         }
         else if (LassoButton.IsChecked == true)
         {
+            if (lassoPoints.Count < 3)
+            {
+                lassoPoints =
+                [
+                    _dragStart,
+                    new Point(_dragCurrent.X, _dragStart.Y),
+                    _dragCurrent,
+                    new Point(_dragStart.X, _dragCurrent.Y)
+                ];
+            }
+
             var polygon = lassoPoints
                 .Select(point => ScreenToNote(point, scale, offsetX, offsetY))
                 .Select(point => new SelectionPoint(point.X, point.Y))
@@ -1278,7 +1401,6 @@ public sealed partial class EditPagePage : Page
             }
 
             _lassoPoints.Clear();
-            LassoButton.IsChecked = false;
         }
         else
         {
@@ -1315,7 +1437,9 @@ public sealed partial class EditPagePage : Page
             LassoButton.IsChecked = false;
             EraserButton.IsChecked = false;
             TextButton.IsChecked = false;
+            TextFormatPanel.Visibility = Visibility.Collapsed;
             _selectedTextId = null;
+            UpdateButtons();
         }
     }
 
@@ -1326,7 +1450,9 @@ public sealed partial class EditPagePage : Page
             EraserButton.IsChecked = false;
             PenButton.IsChecked = false;
             TextButton.IsChecked = false;
+            TextFormatPanel.Visibility = Visibility.Collapsed;
             _selectedTextId = null;
+            UpdateButtons();
         }
     }
 
@@ -1337,7 +1463,9 @@ public sealed partial class EditPagePage : Page
             LassoButton.IsChecked = false;
             PenButton.IsChecked = false;
             TextButton.IsChecked = false;
+            TextFormatPanel.Visibility = Visibility.Collapsed;
             _selectedTextId = null;
+            UpdateButtons();
         }
     }
 
@@ -1348,9 +1476,12 @@ public sealed partial class EditPagePage : Page
             PenButton.IsChecked = false;
             LassoButton.IsChecked = false;
             EraserButton.IsChecked = false;
+            TextFormatPanel.Visibility = Visibility.Visible;
+            SyncTextFormatControls(null);
         }
         else
         {
+            TextFormatPanel.Visibility = Visibility.Collapsed;
             _selectedTextId = null;
             UpdateButtons();
         }
@@ -1636,17 +1767,20 @@ public sealed partial class EditPagePage : Page
         UndoButton.IsEnabled = _undo.Count > 0;
         RedoButton.IsEnabled = _redo.Count > 0;
         DeleteButton.IsEnabled = hasSelection || _selectedTextId is not null;
-        SaveButton.IsEnabled = _strokes.Count > 0;
+        SaveButton.IsEnabled = _strokes.Count > 0 || (_document?.Texts.Count ?? 0) > 0;
         CutSelectionButton.IsEnabled = hasSelection;
         CopySelectionButton.IsEnabled = hasSelection;
         PasteSelectionButton.IsEnabled = _strokeClipboard is not null;
+        SelectionPill.Visibility = hasSelection
+            || _selectedTextId is not null
+            || _strokeClipboard is not null
+            ? Visibility.Visible
+            : Visibility.Collapsed;
     }
 
     private void UpdateInfo()
     {
-        InfoText.Text =
-            $"{_strokes.Count} strokes | {_selected.Count} selected | " +
-            "drag a rectangle to select; drag selection to move; corner scales; top circle rotates";
+        InfoText.Text = $"{_strokes.Count} strokes | {_selected.Count} selected";
     }
 }
 
@@ -1658,7 +1792,9 @@ public sealed class LayerListItem
     }
 
     public EditableLayerRecord Layer { get; }
+    public bool IsVisible => Layer.IsVisible;
     public string DisplayName { get; init; } = string.Empty;
 
     public override string ToString() => DisplayName;
 }
+
