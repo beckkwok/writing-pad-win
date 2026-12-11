@@ -48,18 +48,29 @@
                 Orientation="Horizontal"
                 Spacing="8">
                 <Button
-                    x:Name="DetailsButton"
-                    AutomationProperties.Name="Page details"
-                    Click="Details_Click"
-                    Content="Details" />
-                <Button
+                    AutomationProperties.Name="Edit"
                     Click="Edit_Click"
-                    Content="Edit"
-                    Style="{StaticResource AccentButtonStyle}" />
+                    Style="{StaticResource AccentButtonStyle}">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <SymbolIcon Symbol="Edit" />
+                        <TextBlock Text="Edit" />
+                    </StackPanel>
+                </Button>
                 <Button
-                    Click="Replay_Click"
-                    Content="Replay" />
-                <DropDownButton Content="Export">
+                    AutomationProperties.Name="Replay"
+                    Click="Replay_Click">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <SymbolIcon Symbol="Play" />
+                        <TextBlock Text="Replay" />
+                    </StackPanel>
+                </Button>
+                <DropDownButton AutomationProperties.Name="Export">
+                    <DropDownButton.Content>
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <SymbolIcon Symbol="Upload" />
+                            <TextBlock Text="Export" />
+                        </StackPanel>
+                    </DropDownButton.Content>
                     <DropDownButton.Flyout>
                         <MenuFlyout>
                             <MenuFlyoutItem
@@ -77,6 +88,16 @@
                         </MenuFlyout>
                     </DropDownButton.Flyout>
                 </DropDownButton>
+                <ToggleButton
+                    x:Name="InfoButton"
+                    IsChecked="True"
+                    AutomationProperties.Name="Page info"
+                    Click="Info_Click">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <FontIcon Glyph="&#xE946;" />
+                        <TextBlock Text="Info" />
+                    </StackPanel>
+                </ToggleButton>
             </StackPanel>
         </Grid>
 
@@ -137,90 +158,118 @@
             </Border>
 
             <Border
-                x:Name="DetailsPanel"
+                x:Name="InfoPanel"
                 Grid.Column="1"
                 Width="320"
                 Margin="12,0,0,0"
                 Background="#F2FFFFFF"
                 BorderBrush="#22000000"
-                BorderThickness="1"
-                Visibility="Collapsed">
-                <ScrollViewer>
-                    <StackPanel
-                        Padding="12"
-                        Spacing="12">
-                        <TextBlock
-                            FontSize="18"
-                            FontWeight="SemiBold"
-                            Text="Page Details" />
+                BorderThickness="1">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
 
-                        <TextBlock
-                            FontWeight="SemiBold"
-                            Text="Tags" />
+                    <ScrollViewer Grid.Row="0">
                         <StackPanel
-                            x:Name="TagsPanel"
-                            Orientation="Horizontal"
-                            Spacing="4" />
-                        <Grid ColumnSpacing="4">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <TextBox
-                                x:Name="TagBox"
-                                KeyDown="TagBox_KeyDown"
-                                PlaceholderText="Add tag" />
+                            Padding="12"
+                            Spacing="12">
+                            <TextBlock
+                                FontSize="18"
+                                FontWeight="SemiBold"
+                                Text="Page Detail" />
+
+                            <TextBlock
+                                FontWeight="SemiBold"
+                                Text="Tags" />
+                            <StackPanel
+                                x:Name="TagsPanel"
+                                Orientation="Horizontal"
+                                Spacing="4" />
+                            <Grid ColumnSpacing="4">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBox
+                                    x:Name="TagBox"
+                                    KeyDown="TagBox_KeyDown"
+                                    PlaceholderText="Add tag" />
+                                <Button
+                                    Grid.Column="1"
+                                    Click="AddTag_Click"
+                                    Content="Add" />
+                            </Grid>
+
+                            <TextBlock
+                                FontWeight="SemiBold"
+                                Text="Notebook" />
+                            <ComboBox
+                                x:Name="NotebookBox"
+                                HorizontalAlignment="Stretch"
+                                SelectionChanged="NotebookBox_SelectionChanged" />
+
+                            <TextBlock
+                                FontWeight="SemiBold"
+                                Text="Page ID" />
+                            <TextBlock
+                                x:Name="PageIdText"
+                                Foreground="#555555"
+                                TextWrapping="Wrap" />
+
+                            <TextBlock
+                                FontWeight="SemiBold"
+                                Text="Modified" />
+                            <TextBlock
+                                x:Name="ModifiedText"
+                                Foreground="#555555" />
+
+                            <TextBlock
+                                FontWeight="SemiBold"
+                                Text="Segments" />
+                            <TextBlock
+                                x:Name="SegmentsText"
+                                Foreground="#555555" />
+
+                            <TextBlock
+                                FontWeight="SemiBold"
+                                Text="Points" />
+                            <TextBlock
+                                x:Name="PointsText"
+                                Foreground="#555555" />
+                        </StackPanel>
+                    </ScrollViewer>
+
+                    <Border
+                        Grid.Row="1"
+                        Padding="12"
+                        BorderBrush="#22000000"
+                        BorderThickness="0,1,0,0">
+                        <StackPanel Spacing="8">
                             <Button
-                                Grid.Column="1"
-                                Click="AddTag_Click"
-                                Content="Add" />
-                        </Grid>
-
-                        <TextBlock
-                            FontWeight="SemiBold"
-                            Text="Notebook" />
-                        <ComboBox
-                            x:Name="NotebookBox"
-                            HorizontalAlignment="Stretch"
-                            SelectionChanged="NotebookBox_SelectionChanged" />
-
-                        <TextBlock
-                            FontWeight="SemiBold"
-                            Text="Page ID" />
-                        <TextBlock
-                            x:Name="PageIdText"
-                            Foreground="#555555"
-                            TextWrapping="Wrap" />
-
-                        <TextBlock
-                            FontWeight="SemiBold"
-                            Text="Modified" />
-                        <TextBlock
-                            x:Name="ModifiedText"
-                            Foreground="#555555" />
-
-                        <TextBlock
-                            FontWeight="SemiBold"
-                            Text="Segments" />
-                        <TextBlock
-                            x:Name="SegmentsText"
-                            Foreground="#555555" />
-
-                        <TextBlock
-                            FontWeight="SemiBold"
-                            Text="Points" />
-                        <TextBlock
-                            x:Name="PointsText"
-                            Foreground="#555555" />
-
-                        <Button
-                            Click="Duplicate_Click"
-                            Content="Duplicate page" />
-                        <Button
-                            Click="Delete_Click"
-                            Content="Delete page" />
-                    </StackPanel>
-                </ScrollViewer>
+                                HorizontalAlignment="Stretch"
+                                Click="Duplicate_Click"
+                                AutomationProperties.Name="Duplicate page">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <SymbolIcon Symbol="Copy" />
+                                    <TextBlock Text="Duplicate" />
+                                </StackPanel>
+                            </Button>
+                            <Button
+                                HorizontalAlignment="Stretch"
+                                Background="#FFC62828"
+                                Foreground="White"
+                                Click="Delete_Click"
+                                AutomationProperties.Name="Delete page">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <SymbolIcon Symbol="Delete" />
+                                    <TextBlock Text="Delete" />
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+                    </Border>
+                </Grid>
             </Border>
         </Grid>
     </Grid>

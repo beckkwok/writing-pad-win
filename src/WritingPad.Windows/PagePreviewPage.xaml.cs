@@ -221,11 +221,11 @@ public sealed partial class PagePreviewPage : Page
         InfoText.Text = "Page details saved.";
     }
 
-    private void Details_Click(object sender, RoutedEventArgs e)
+    private void Info_Click(object sender, RoutedEventArgs e)
     {
-        var visible = DetailsPanel.Visibility != Visibility.Visible;
-        DetailsPanel.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
-        DetailsButton.Content = visible ? "Hide details" : "Details";
+        InfoPanel.Visibility = InfoButton.IsChecked == true
+            ? Visibility.Visible
+            : Visibility.Collapsed;
     }
 
     private async void Back_Click(object sender, RoutedEventArgs e)

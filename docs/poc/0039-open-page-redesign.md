@@ -9,14 +9,16 @@ Related: issues #54, #80, #85, #86, #87
 - Compact viewer header:
   - back glyph
   - inline title editing with save on Enter/LostFocus
-  - accented Edit
-  - Replay
-  - single Export drop-down with PNG, JPEG, SVG, PDF
-- Collapsible Page Details inspector:
+  - accent Edit with pencil icon
+  - Replay with play icon
+  - Export drop-down with icon and PNG/JPEG/SVG/PDF
+  - Info toggle with info icon, open by default
+- Open-by-default Page Detail inspector:
   - tag pills with add/remove auto-save
   - notebook assignment
   - page ID, modified time, segment count, and point count
-  - duplicate and delete actions
+  - Duplicate and Delete pinned to the inspector footer
+  - red Delete action
 - Canvas-first viewer:
   - floating `- / percentage / + / Fit` zoom control
   - global shell connection footer hidden while viewing a page
