@@ -531,15 +531,6 @@ public sealed partial class LibraryPage : Page
         flyout.ShowAt(anchor);
     }
 
-    private void PageCardEdit_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is FrameworkElement element
-            && element.DataContext is PageCardItem item)
-        {
-            EditPage(item);
-        }
-    }
-
     private void EditPage(PageCardItem item)
     {
         Frame.Navigate(typeof(EditPagePage), item.Page.Id);

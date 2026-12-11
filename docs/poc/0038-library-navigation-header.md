@@ -22,7 +22,7 @@ Related: issues #54, #79, #82, #83
   - Merge at 2+ selected pages
 - Removed the permanent Open page action; cards now open on single click/tap or Enter/Space.
 - Cards show a selection checkbox and `...` page-actions menu on hover, focus, or while selection is active.
-- Each card exposes a direct **Edit** button and an Edit item in the card menu.
+- Each card exposes an **Edit** item in the card `...` menu.
 - Per-card menu supports Open, Duplicate, Export as PNG, Move, and Delete.
 - Card metadata is compact; full segment/point/tag details are in a tooltip.
 - Removed the old notebook filter dropdown and permanent notebook buttons.
