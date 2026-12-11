@@ -6,9 +6,11 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Microsoft.UI.Xaml.Navigation;
 using Windows.System;
+using Windows.UI;
 using WritingPad.Core.Connectivity;
 using WritingPad.Core.Editing;
 using WritingPad.Core.Pages;
@@ -61,26 +63,31 @@ public sealed partial class LibraryPage : Page
 
     private void UpdateStatusBar()
     {
-        ConnectionStatusText.Text = ConnectionStatusService.Current.Status.Message;
+        var status = ConnectionStatusService.Current.Status;
+        var connected = status.IsConnected;
+        ConnectionLight.Fill = new SolidColorBrush(
+            connected ? Color.FromArgb(255, 46, 125, 50) : Color.FromArgb(255, 150, 150, 150));
+        ConnectionStatusText.Text = connected ? "Connected" : "Not connected";
+
         var reading = BatteryStatusService.Current.Reading;
         if (reading is null)
         {
-            BatteryStatusText.Text = "Battery: unknown";
+            BatteryFill.Visibility = Visibility.Collapsed;
+            BatteryStatusText.Text = "--";
             return;
         }
 
-        var charging = reading.Value.IsCharging switch
+        var level = reading.Value.Level;
+        BatteryFill.Visibility = Visibility.Visible;
+        BatteryFill.Width = Math.Clamp(level / 100.0 * 24.0, 0, 24);
+        BatteryFill.Background = new SolidColorBrush(level switch
         {
-            true => " · Charging",
-            false => " · Not charging",
-            _ => string.Empty
-        };
-        var updated = BatteryStatusService.Current.UpdatedAt is { } timestamp
-            ? $" (last read {timestamp.LocalDateTime:HH:mm})"
-            : string.Empty;
-        BatteryStatusText.Text = $"Battery: {reading.Value.Level}%{charging}{updated}";
+            <= 15 => Color.FromArgb(255, 198, 40, 40),
+            <= 35 => Color.FromArgb(255, 230, 145, 20),
+            _ => Color.FromArgb(255, 46, 125, 50)
+        });
+        BatteryStatusText.Text = $"{level}%";
     }
-
     private async Task LoadAsync()
     {
         InfoText.Text = "Loading pages...";

@@ -1,6 +1,7 @@
 ﻿using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Navigation;
 using Windows.UI;
 using WritingPad.Core.Connectivity;
 
@@ -29,6 +30,7 @@ public sealed partial class MainWindow : Window
 
         AppWindow.SetIcon("Assets/AppIcon.ico");
 
+        RootFrame.Navigated += OnRootFrameNavigated;
         _connectionStatus.Changed += OnConnectionStatusChanged;
         AppWindow.Closing += OnAppWindowClosing;
         Closed += (_, _) => _connectionStatus.Changed -= OnConnectionStatusChanged;
@@ -75,6 +77,13 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    private void OnRootFrameNavigated(object sender, NavigationEventArgs e)
+    {
+        ConnectionFooter.Visibility = e.SourcePageType == typeof(LibraryPage)
+            ? Visibility.Collapsed
+            : Visibility.Visible;
+    }
+
     private void OnConnectionStatusChanged(ConnectionStatus status)
     {
         DispatcherQueue.TryEnqueue(() => UpdateConnectionStatus(status));
@@ -109,7 +118,3 @@ public sealed partial class MainWindow : Window
             : status.SuggestedAction;
     }
 }
-
-
-
-
