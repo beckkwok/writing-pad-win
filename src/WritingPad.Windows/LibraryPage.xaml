@@ -235,6 +235,10 @@
                                 PointerExited="PageCard_PointerExited"
                                 ToolTipService.ToolTip="{Binding TechnicalDetail}">
                                 <Grid>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                    </Grid.RowDefinitions>
                                     <StackPanel
                                         Background="Transparent"
                                         Spacing="8"
@@ -251,6 +255,18 @@
                                             Foreground="#666666"
                                             Text="{Binding Detail}" />
                                     </StackPanel>
+                                    <Button
+                                        Grid.Row="1"
+                                        Margin="0,8,0,0"
+                                        HorizontalAlignment="Left"
+                                        AutomationProperties.Name="Edit page"
+                                        Click="PageCardEdit_Click"
+                                        Padding="8,2">
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                            <SymbolIcon Symbol="Edit" />
+                                            <TextBlock Text="Edit" />
+                                        </StackPanel>
+                                    </Button>
                                     <CheckBox
                                         x:Name="SelectCheckBox"
                                         HorizontalAlignment="Left"
