@@ -235,7 +235,7 @@ public sealed partial class EditPagePage : Page
     {
         var visible = LayersPanel.Visibility != Visibility.Visible;
         LayersPanel.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
-        LayersToggleButton.Content = visible ? "Layers" : "Show layers";
+        LayersText.Text = visible ? "Layers" : "Show layers";
     }
 
     private void LayerVisibility_Click(object sender, RoutedEventArgs e)
@@ -1797,4 +1797,5 @@ public sealed class LayerListItem
 
     public override string ToString() => DisplayName;
 }
+
 

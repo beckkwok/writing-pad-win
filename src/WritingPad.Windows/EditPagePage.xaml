@@ -32,12 +32,14 @@
                 </Button>
                 <Button
                     x:Name="UndoButton"
+                    AutomationProperties.Name="Undo"
                     Click="Undo_Click"
                     IsEnabled="False">
                     <SymbolIcon Symbol="Undo" />
                 </Button>
                 <Button
                     x:Name="RedoButton"
+                    AutomationProperties.Name="Redo"
                     Click="Redo_Click"
                     IsEnabled="False">
                     <SymbolIcon Symbol="Redo" />
@@ -52,24 +54,28 @@
                     <ToggleButton
                         x:Name="PenButton"
                         AutomationProperties.Name="Pen"
+                        ToolTipService.ToolTip="Pen"
                         Click="Pen_Click">
                         <SymbolIcon Symbol="Edit" />
                     </ToggleButton>
                     <ToggleButton
                         x:Name="TextButton"
                         AutomationProperties.Name="Text"
+                        ToolTipService.ToolTip="Text"
                         Click="Text_Click">
                         <SymbolIcon Symbol="Font" />
                     </ToggleButton>
                     <ToggleButton
                         x:Name="LassoButton"
                         AutomationProperties.Name="Lasso"
+                        ToolTipService.ToolTip="Lasso"
                         Click="Lasso_Click">
                         <SymbolIcon Symbol="SelectAll" />
                     </ToggleButton>
                     <ToggleButton
                         x:Name="EraserButton"
                         AutomationProperties.Name="Eraser"
+                        ToolTipService.ToolTip="Eraser"
                         Click="Eraser_Click">
                         <FontIcon Glyph="&#xE75C;" />
                     </ToggleButton>
@@ -129,7 +135,7 @@
                     Click="Layers_Click">
                     <StackPanel Orientation="Horizontal" Spacing="6">
                         <SymbolIcon Symbol="List" />
-                        <TextBlock Text="Layers" />
+                        <TextBlock x:Name="LayersText" Text="Layers" />
                     </StackPanel>
                 </Button>
                 <Button AutomationProperties.Name="More">
@@ -341,3 +347,4 @@
         </Grid>
     </Grid>
 </Page>
+
