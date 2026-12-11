@@ -512,6 +512,8 @@ public sealed partial class LibraryPage : Page
         var flyout = new MenuFlyout();
         var open = new MenuFlyoutItem { Text = "Open" };
         open.Click += (_, _) => OpenPage(item);
+        var edit = new MenuFlyoutItem { Text = "Edit" };
+        edit.Click += (_, _) => EditPage(item);
         var duplicate = new MenuFlyoutItem { Text = "Duplicate" };
         duplicate.Click += async (_, _) => await DuplicatePagesAsync([item]);
         var export = new MenuFlyoutItem { Text = "Export as PNG" };
@@ -521,11 +523,17 @@ public sealed partial class LibraryPage : Page
         var delete = new MenuFlyoutItem { Text = "Delete" };
         delete.Click += async (_, _) => await DeletePagesAsync([item]);
         flyout.Items.Add(open);
+        flyout.Items.Add(edit);
         flyout.Items.Add(duplicate);
         flyout.Items.Add(export);
         flyout.Items.Add(move);
         flyout.Items.Add(delete);
         flyout.ShowAt(anchor);
+    }
+
+    private void EditPage(PageCardItem item)
+    {
+        Frame.Navigate(typeof(EditPagePage), item.Page.Id);
     }
 
     private void OpenPage(PageCardItem item)
