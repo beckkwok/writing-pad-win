@@ -24,6 +24,8 @@ Related: issues #54, #80, #85, #86, #87
   - global shell connection footer hidden while viewing a page
   - metadata no longer shown as raw pipe-separated header text
 - `PageRenderer.DrawSegments` accepts an optional zoom factor; export paths keep the default 1.0 zoom.
+- Metadata auto-save is a no-op when the title and tags are unchanged, so viewing does not bump the modified date.
+- Tag entry splits comma-separated values and de-duplicates case-insensitively.
 
 ## Not included
 

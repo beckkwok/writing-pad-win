@@ -1,4 +1,5 @@
-﻿using Microsoft.Graphics.Canvas;
+﻿using System.Threading;
+using Microsoft.Graphics.Canvas;
 using Microsoft.Graphics.Canvas.UI.Xaml;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -22,6 +23,7 @@ public sealed partial class PagePreviewPage : Page
     private string _currentNotebookId = "__none";
     private bool _loading;
     private float _zoom = 1f;
+    private readonly SemaphoreSlim _saveLock = new(1, 1);
 
     public PagePreviewPage()
     {
@@ -146,19 +148,25 @@ public sealed partial class PagePreviewPage : Page
 
     private async Task AddTagAsync()
     {
-        var tag = TagBox.Text.Trim();
-        if (tag.Length == 0)
-        {
-            return;
-        }
-
+        var entries = TagBox.Text.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         TagBox.Text = string.Empty;
-        if (_tags.Any(existing => existing.Equals(tag, StringComparison.OrdinalIgnoreCase)))
+        var changed = false;
+        foreach (var tag in entries)
+        {
+            if (_tags.Any(existing => existing.Equals(tag, StringComparison.OrdinalIgnoreCase)))
+            {
+                continue;
+            }
+
+            _tags.Add(tag);
+            changed = true;
+        }
+
+        if (!changed)
         {
             return;
         }
 
-        _tags.Add(tag);
         RenderTags();
         await SaveMetadataAsync();
     }
@@ -202,23 +210,53 @@ public sealed partial class PagePreviewPage : Page
 
     private async Task SaveMetadataAsync()
     {
-        if (_loading || _pageDefinition is null)
+        await _saveLock.WaitAsync();
+        try
         {
-            return;
+            if (_loading || _pageDefinition is null)
+            {
+                return;
+            }
+
+            var title = TitleBox.Text.Trim();
+            if (title == _pageDefinition.Title.Trim() && TagsMatch())
+            {
+                return;
+            }
+
+            var store = await PageStore.LoadAsync(PageCatalog.PagesPath);
+            var page = store.Pages.FirstOrDefault(candidate => candidate.Id == _pageDefinition.Id);
+            if (page is null)
+            {
+                InfoText.Text = "Page not found.";
+                return;
+            }
+
+            _pageDefinition = store.UpdateMetadata(page, title, _tags, DateTimeOffset.UtcNow);
+            await store.SaveAsync(PageCatalog.PagesPath);
+            UpdateDetails();
+            InfoText.Text = "Page details saved.";
+        }
+        finally
+        {
+            _saveLock.Release();
+        }
+    }
+
+    private bool TagsMatch()
+    {
+        if (_pageDefinition is null)
+        {
+            return true;
         }
 
-        var store = await PageStore.LoadAsync(PageCatalog.PagesPath);
-        var page = store.Pages.FirstOrDefault(candidate => candidate.Id == _pageDefinition.Id);
-        if (page is null)
-        {
-            InfoText.Text = "Page not found.";
-            return;
-        }
-
-        _pageDefinition = store.UpdateMetadata(page, TitleBox.Text, _tags, DateTimeOffset.UtcNow);
-        await store.SaveAsync(PageCatalog.PagesPath);
-        UpdateDetails();
-        InfoText.Text = "Page details saved.";
+        var current = _pageDefinition.Tags
+            .OrderBy(tag => tag, StringComparer.OrdinalIgnoreCase);
+        var next = _tags
+            .Where(tag => !string.IsNullOrWhiteSpace(tag))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(tag => tag, StringComparer.OrdinalIgnoreCase);
+        return current.SequenceEqual(next, StringComparer.OrdinalIgnoreCase);
     }
 
     private void Info_Click(object sender, RoutedEventArgs e)
