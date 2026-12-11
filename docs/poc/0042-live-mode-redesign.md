@@ -6,16 +6,17 @@ Related: issues #54, #99
 
 ## Implemented
 
-- State-aware single session button:
+- State-aware single session button with icon:
   - Start Live when idle
+  - Connecting while the pad is being contacted
   - Stop Live while streaming/reconnecting
 - Slate status pill in the header with connection light and address.
-  - Flyout contains editable address, battery detail, Reconnect, and Clear Canvas.
+  - Flyout contains read-only hardware ID, battery detail, Connect, and highlighted Clear Canvas.
 - Unified Export drop-down with PNG/JPEG/SVG/PDF generated through the shared page renderer/SVG exporter.
-- Save as page remains in the header.
+- Save as page remains in the header with an icon.
 - Canvas overlays:
   - bottom-left session telemetry pill
-  - bottom-right zoom pill (`- / % / + / Fit`)
+  - bottom-right icon-based zoom pill (`- / % / + / Fit`)
 - Removed the global shell footer while Live Mode is active.
 - Telemetry badge does not intercept canvas input.
 

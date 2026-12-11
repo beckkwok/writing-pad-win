@@ -44,8 +44,12 @@
                 Spacing="8">
                 <Button
                     x:Name="DevicePillButton"
+                    AutomationProperties.Name="Slate device settings"
                     Padding="8,4">
                     <StackPanel Orientation="Horizontal" Spacing="6">
+                        <SymbolIcon
+                            VerticalAlignment="Center"
+                            Symbol="Setting" />
                         <Ellipse
                             x:Name="StatusLight"
                             Width="10"
@@ -75,21 +79,35 @@
                                 Spacing="8">
                                 <TextBlock
                                     FontWeight="SemiBold"
-                                    Text="Slate device" />
+                                    Text="Hardware ID" />
                                 <TextBox
                                     x:Name="AddressBox"
+                                    IsReadOnly="True"
                                     Text="FC0194D94160"
                                     TextChanged="AddressBox_TextChanged" />
                                 <TextBlock
                                     x:Name="BatteryDetailText"
                                     Foreground="#555555"
                                     Text="Battery: --" />
-                                <Button
-                                    Click="Reconnect_Click"
-                                    Content="Reconnect" />
-                                <Button
-                                    Click="ClearCanvas_Click"
-                                    Content="Clear canvas" />
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <Button
+                                        AutomationProperties.Name="Connect"
+                                        Click="Connect_Click">
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                            <SymbolIcon Symbol="Link" />
+                                            <TextBlock Text="Connect" />
+                                        </StackPanel>
+                                    </Button>
+                                    <Button
+                                        AutomationProperties.Name="Clear canvas"
+                                        Click="ClearCanvas_Click"
+                                        Style="{StaticResource AccentButtonStyle}">
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                            <SymbolIcon Symbol="Clear" />
+                                            <TextBlock Text="Clear canvas" />
+                                        </StackPanel>
+                                    </Button>
+                                </StackPanel>
                             </StackPanel>
                         </Flyout>
                     </Button.Flyout>
@@ -98,13 +116,22 @@
                 <Button
                     x:Name="SessionButton"
                     Click="SessionButton_Click"
-                    Content="Start Live"
-                    Style="{StaticResource AccentButtonStyle}" />
+                    Style="{StaticResource AccentButtonStyle}">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <SymbolIcon x:Name="SessionIcon" Symbol="Play" />
+                        <TextBlock x:Name="SessionText" Text="Start Live" />
+                    </StackPanel>
+                </Button>
 
                 <Button
                     x:Name="SaveAsPageButton"
-                    Click="SaveAsPage_Click"
-                    Content="Save as page" />
+                    AutomationProperties.Name="Save as page"
+                    Click="SaveAsPage_Click">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <SymbolIcon Symbol="Save" />
+                        <TextBlock Text="Save as page" />
+                    </StackPanel>
+                </Button>
 
                 <DropDownButton AutomationProperties.Name="Export">
                     <DropDownButton.Content>
@@ -178,8 +205,9 @@
                         <StackPanel Orientation="Horizontal" Spacing="4">
                             <Button
                                 AutomationProperties.Name="Zoom out"
-                                Click="ZoomOut_Click"
-                                Content="-" />
+                                Click="ZoomOut_Click">
+                                <SymbolIcon Symbol="ZoomOut" />
+                            </Button>
                             <TextBlock
                                 x:Name="ZoomText"
                                 MinWidth="48"
@@ -188,11 +216,17 @@
                                 TextAlignment="Center" />
                             <Button
                                 AutomationProperties.Name="Zoom in"
-                                Click="ZoomIn_Click"
-                                Content="+" />
+                                Click="ZoomIn_Click">
+                                <SymbolIcon Symbol="ZoomIn" />
+                            </Button>
                             <Button
-                                Click="ZoomFit_Click"
-                                Content="Fit" />
+                                AutomationProperties.Name="Fit page"
+                                Click="ZoomFit_Click">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <SymbolIcon Symbol="Zoom" />
+                                    <TextBlock Text="Fit" />
+                                </StackPanel>
+                            </Button>
                         </StackPanel>
                     </Border>
                 </Grid>

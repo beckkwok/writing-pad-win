@@ -7,6 +7,7 @@ using System.Text.Json;
 using Microsoft.Graphics.Canvas;
 using Microsoft.Graphics.Canvas.UI.Xaml;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Windows.UI;
@@ -48,6 +49,7 @@ public sealed partial class LiveModePage : Page
     private int _lastSavedPointCount;
     private bool _hasUnsavedPage;
     private bool _isReconnecting;
+    private bool _isLive;
     private float _zoom = 1f;
 
     public LiveModePage()
@@ -130,10 +132,25 @@ public sealed partial class LiveModePage : Page
     private void UpdateSessionButton()
     {
         var active = _session is not null || _isReconnecting;
-        SessionButton.Content = active ? "Stop Live" : "Start Live";
-        SessionButton.Background = new SolidColorBrush(active
+        var connecting = active && !_isLive && !_isReconnecting;
+        SessionText.Text = connecting
+            ? "Connecting..."
+            : _isLive
+                ? "Stop Live"
+                : _isReconnecting
+                    ? "Stop Live"
+                    : "Start Live";
+        AutomationProperties.SetName(SessionButton, SessionText.Text);
+        SessionIcon.Symbol = connecting
+            ? Symbol.Sync
+            : _isLive || _isReconnecting
+                ? Symbol.Stop
+                : Symbol.Play;
+        SessionButton.Background = new SolidColorBrush(_isLive || _isReconnecting
             ? Color.FromArgb(255, 198, 40, 40)
-            : Color.FromArgb(255, 0, 120, 212));
+            : connecting
+                ? Color.FromArgb(255, 176, 106, 0)
+                : Color.FromArgb(255, 0, 120, 212));
         SessionButton.Foreground = new SolidColorBrush(Color.FromArgb(255, 255, 255, 255));
         UpdateDeviceStatus();
         UpdateTelemetry();
@@ -141,19 +158,27 @@ public sealed partial class LiveModePage : Page
 
     private void UpdateDeviceStatus()
     {
-        var connected = _session is not null
-            || _isReconnecting
-            || ConnectionStatusService.Current.Status.IsConnected;
-        StatusLight.Fill = new SolidColorBrush(connected
-            ? Color.FromArgb(255, 46, 125, 50)
-            : Color.FromArgb(255, 150, 150, 150));
-        DeviceStatusText.Text = _session is not null
+        var state = ConnectionStatusService.Current.Status.State;
+        var connecting = (_session is not null && !_isLive)
+            || state is ConnectionState.Scanning
+                or ConnectionState.Connecting
+                or ConnectionState.Authorizing;
+        var connected = _isLive || state == ConnectionState.Live;
+        StatusLight.Fill = new SolidColorBrush(
+            connected
+                ? Color.FromArgb(255, 46, 125, 50)
+                : connecting || _isReconnecting
+                    ? Color.FromArgb(255, 176, 106, 0)
+                    : Color.FromArgb(255, 150, 150, 150));
+        DeviceStatusText.Text = _isLive
             ? "Live"
             : _isReconnecting
                 ? "Reconnecting"
-                : connected
-                    ? "Connected"
-                    : "Disconnected";
+                : connecting
+                    ? "Connecting"
+                    : connected
+                        ? "Connected"
+                        : "Disconnected";
         DeviceAddressText.Text = AddressBox.Text;
         var reading = BatteryStatusService.Current.Reading;
         BatteryDetailText.Text = reading is null
@@ -172,7 +197,7 @@ public sealed partial class LiveModePage : Page
         DeviceAddressText.Text = AddressBox.Text;
     }
 
-    private async void Reconnect_Click(object sender, RoutedEventArgs e)
+    private async void Connect_Click(object sender, RoutedEventArgs e)
     {
         if (_reconnectCancellation is not null)
         {
@@ -275,6 +300,8 @@ public sealed partial class LiveModePage : Page
         try
         {
             await _session.StartAsync(address);
+            _isLive = true;
+            UpdateSessionButton();
             _timer.Start();
             _autoSaveTimer.Start();
             Canvas.Invalidate();
@@ -352,6 +379,7 @@ public sealed partial class LiveModePage : Page
         }
 
         _isReconnecting = true;
+        _isLive = false;
         _timer.Stop();
         _autoSaveTimer.Stop();
         var session = _session;
@@ -402,6 +430,7 @@ public sealed partial class LiveModePage : Page
                     cancellation.Token.ThrowIfCancellationRequested();
                     _session = candidate;
                     _isReconnecting = false;
+                    _isLive = true;
                     UpdateSessionButton();
                     _timer.Start();
                     _autoSaveTimer.Start();
@@ -456,6 +485,7 @@ public sealed partial class LiveModePage : Page
     private void FailReconnect(string message)
     {
         _isReconnecting = false;
+        _isLive = false;
         UpdateSessionButton();
         StatusText.Text = $"{message} Your drawing is saved locally; save as page or try again.";
         ConnectionStatusService.Current.Set(
@@ -472,6 +502,7 @@ public sealed partial class LiveModePage : Page
         _autoSaveTimer.Stop();
         var session = _session;
         _session = null;
+        _isLive = false;
         if (session is not null)
         {
             await session.StopAsync();
