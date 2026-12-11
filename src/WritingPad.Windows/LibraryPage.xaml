@@ -36,21 +36,13 @@
                 Spacing="4">
                 <TextBlock
                     FontWeight="SemiBold"
-                    Text="Slate" />
+                    Text="Slate device"
+                    Visibility="Collapsed" />
                 <TextBox
                     x:Name="SlateAddressBox"
                     Text="FC0194D94160"
-                    PlaceholderText="Slate address" />
-                <TextBlock
-                    x:Name="ConnectionStatusText"
-                    Foreground="#555555"
-                    Text="Slate not connected."
-                    TextWrapping="Wrap" />
-                <TextBlock
-                    x:Name="BatteryStatusText"
-                    Foreground="#555555"
-                    Text="Battery: unknown"
-                    TextWrapping="Wrap" />
+                    PlaceholderText="Slate address"
+                    Visibility="Collapsed" />
                 <Button
                     Click="Reload_Click"
                     Content="Reload local pages"
@@ -93,8 +85,63 @@
                     </StackPanel>
                     <StackPanel
                         Grid.Column="1"
+                        VerticalAlignment="Center"
                         Orientation="Horizontal"
-                        Spacing="8">
+                        Spacing="12">
+                        <StackPanel
+                            Orientation="Horizontal"
+                            Spacing="6"
+                            VerticalAlignment="Center">
+                            <Ellipse
+                                x:Name="ConnectionLight"
+                                Width="10"
+                                Height="10"
+                                Fill="#999999" />
+                            <TextBlock
+                                x:Name="ConnectionStatusText"
+                                VerticalAlignment="Center"
+                                Foreground="#555555"
+                                Text="Not connected" />
+                        </StackPanel>
+                        <StackPanel
+                            Orientation="Horizontal"
+                            Spacing="6"
+                            VerticalAlignment="Center">
+                            <Grid
+                                Width="34"
+                                Height="16">
+                                <Border
+                                    Width="28"
+                                    Height="14"
+                                    Padding="1"
+                                    HorizontalAlignment="Left"
+                                    BorderBrush="#777777"
+                                    BorderThickness="1"
+                                    CornerRadius="2">
+                                    <Grid>
+                                        <Border
+                                            x:Name="BatteryFill"
+                                            Width="0"
+                                            HorizontalAlignment="Left"
+                                            Background="#2E7D32"
+                                            CornerRadius="1"
+                                            Visibility="Collapsed" />
+                                    </Grid>
+                                </Border>
+                                <Border
+                                    Width="3"
+                                    Height="6"
+                                    HorizontalAlignment="Right"
+                                    VerticalAlignment="Center"
+                                    Background="#777777"
+                                    CornerRadius="0,1,1,0" />
+                            </Grid>
+                            <TextBlock
+                                x:Name="BatteryStatusText"
+                                VerticalAlignment="Center"
+                                Foreground="#555555"
+                                Text="--" />
+                        </StackPanel>
                         <Button
                             x:Name="SyncButton"
                             Click="Sync_Click"
