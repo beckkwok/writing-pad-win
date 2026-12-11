@@ -1,10 +1,14 @@
 ﻿using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Microsoft.UI.Xaml.Navigation;
+using Windows.System;
 using WritingPad.Core.Connectivity;
 using WritingPad.Core.Editing;
 using WritingPad.Core.Pages;
@@ -123,12 +127,13 @@ public sealed partial class LibraryPage : Page
                 Segments = segments,
                 Thumbnail = thumbnail,
                 Title = title,
-                Detail = $"{page.UpdatedAt.LocalDateTime:g} | {segments.Count} segments | {catalog.TotalPoints(page)} points{tags}"
+                Detail = $"{page.UpdatedAt.LocalDateTime:MMM d, yyyy} · {segments.Count} segment{(segments.Count == 1 ? string.Empty : "s")}",
+                TechnicalDetail = $"{page.UpdatedAt.LocalDateTime:g} | {segments.Count} segments | {catalog.TotalPoints(page)} points{tags}"
             });
         }
 
         _pageIndex = PageIndex.Build(_allItems.Select(item => item.Page));
-        BuildNotebookFilter();
+        BuildNavigation();
         ApplyFilter();
     }
 
@@ -156,6 +161,7 @@ public sealed partial class LibraryPage : Page
         }
 
         InfoText.Text = $"{PageItems.Count} of {_allItems.Count} pages";
+        UpdateHeader();
         EmptyText.Visibility = PageItems.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         PagesGrid.Visibility = PageItems.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
         UpdateSelectionButtons();
@@ -174,53 +180,95 @@ public sealed partial class LibraryPage : Page
             : notebook?.Id == _notebookFilter;
     }
 
-    private void BuildNotebookFilter()
+    private void BuildNavigation()
     {
         _updatingNotebookFilter = true;
         var selected = _pendingNotebookFilter ?? _notebookFilter;
-        NotebookFilterBox.Items.Clear();
-        NotebookFilterBox.Items.Add(new ComboBoxItem { Content = "All Pages", Tag = "__all" });
-        NotebookFilterBox.Items.Add(new ComboBoxItem { Content = "Ungrouped", Tag = "__ungrouped" });
+        LibraryNav.MenuItems.Clear();
+        LibraryNav.MenuItems.Add(new NavigationViewItem
+        {
+            Content = "All Pages",
+            Tag = "__all",
+            Icon = new SymbolIcon(Symbol.Library)
+        });
+        LibraryNav.MenuItems.Add(new NavigationViewItem
+        {
+            Content = "Ungrouped",
+            Tag = "__ungrouped",
+            Icon = new SymbolIcon(Symbol.List)
+        });
+
         foreach (var notebook in _notebooks.Notebooks.OrderBy(item => item.SortOrder))
         {
-            NotebookFilterBox.Items.Add(new ComboBoxItem
+            var menu = new MenuFlyout();
+            var rename = new MenuFlyoutItem { Text = "Rename notebook" };
+            rename.Click += async (_, _) => await RenameNotebookAsync(notebook.Id);
+            var delete = new MenuFlyoutItem { Text = "Delete notebook" };
+            delete.Click += async (_, _) => await DeleteNotebookAsync(notebook.Id);
+            menu.Items.Add(rename);
+            menu.Items.Add(delete);
+
+            var moreButton = new Button
             {
-                Content = notebook.Title,
-                Tag = notebook.Id
-            });
+                Content = "…",
+                Flyout = menu,
+                Padding = new Thickness(6, 0, 6, 0),
+                Background = null,
+                BorderThickness = new Thickness(0)
+            };
+            ToolTipService.SetToolTip(moreButton, "Notebook actions");
+            var content = new Grid
+            {
+                ColumnDefinitions =
+                {
+                    new ColumnDefinition(),
+                    new ColumnDefinition { Width = GridLength.Auto }
+                }
+            };
+            var label = new TextBlock
+            {
+                Text = notebook.Title,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            Grid.SetColumn(moreButton, 1);
+            content.Children.Add(label);
+            content.Children.Add(moreButton);
+
+            var item = new NavigationViewItem
+            {
+                Content = content,
+                Tag = notebook.Id,
+                Icon = new SymbolIcon(Symbol.Folder)
+            };
+            AutomationProperties.SetName(item, notebook.Title);
+            item.ContextFlyout = menu;
+            LibraryNav.MenuItems.Add(item);
         }
 
-        var item = NotebookFilterBox.Items
-            .OfType<ComboBoxItem>()
-            .FirstOrDefault(candidate => Equals(candidate.Tag, selected))
-            ?? NotebookFilterBox.Items.OfType<ComboBoxItem>().First();
-        NotebookFilterBox.SelectedItem = item;
-        _notebookFilter = item.Tag?.ToString() ?? "__all";
+        var target = LibraryNav.MenuItems
+            .OfType<NavigationViewItem>()
+            .FirstOrDefault(item => Equals(item.Tag, selected))
+            ?? LibraryNav.MenuItems.OfType<NavigationViewItem>().First();
+        LibraryNav.SelectedItem = target;
+        _notebookFilter = target.Tag?.ToString() ?? "__all";
         _pendingNotebookFilter = null;
         _updatingNotebookFilter = false;
-        UpdateNotebookButtons();
     }
 
-    private void NotebookFilter_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private void LibraryNav_SelectionChanged(
+        NavigationView sender,
+        NavigationViewSelectionChangedEventArgs args)
     {
-        if (_updatingNotebookFilter || NotebookFilterBox.SelectedItem is not ComboBoxItem item)
+        if (_updatingNotebookFilter || args.SelectedItem is not NavigationViewItem item)
         {
             return;
         }
 
         _notebookFilter = item.Tag?.ToString() ?? "__all";
-        UpdateNotebookButtons();
+        ClearSelection();
         ApplyFilter();
     }
-
-    private void UpdateNotebookButtons()
-    {
-        var isSpecificNotebook = _notebookFilter != "__all"
-            && _notebookFilter != "__ungrouped";
-        RenameNotebookButton.IsEnabled = isSpecificNotebook;
-        DeleteNotebookButton.IsEnabled = isSpecificNotebook;
-    }
-
     private async void NewNotebook_Click(object sender, RoutedEventArgs e)
     {
         var nameBox = new TextBox { PlaceholderText = "Notebook name" };
@@ -252,9 +300,9 @@ public sealed partial class LibraryPage : Page
         }
     }
 
-    private async void RenameNotebook_Click(object sender, RoutedEventArgs e)
+    private async Task RenameNotebookAsync(string notebookId)
     {
-        var notebook = _notebooks.Find(_notebookFilter);
+        var notebook = _notebooks.Find(notebookId);
         if (notebook is null)
         {
             return;
@@ -289,9 +337,9 @@ public sealed partial class LibraryPage : Page
         }
     }
 
-    private async void DeleteNotebook_Click(object sender, RoutedEventArgs e)
+    private async Task DeleteNotebookAsync(string notebookId)
     {
-        var notebook = _notebooks.Find(_notebookFilter);
+        var notebook = _notebooks.Find(notebookId);
         if (notebook is null)
         {
             return;
@@ -319,7 +367,11 @@ public sealed partial class LibraryPage : Page
 
     private void Move_Click(object sender, RoutedEventArgs e)
     {
-        var selected = PagesGrid.SelectedItems.OfType<PageCardItem>().ToList();
+        ShowMoveFlyout(MoveButton, SelectedCards());
+    }
+
+    private void ShowMoveFlyout(FrameworkElement anchor, IReadOnlyList<PageCardItem> selected)
+    {
         if (selected.Count == 0)
         {
             return;
@@ -336,7 +388,7 @@ public sealed partial class LibraryPage : Page
             flyout.Items.Add(item);
         }
 
-        flyout.ShowAt(MoveButton);
+        flyout.ShowAt(anchor);
     }
 
     private async Task MoveSelectedAsync(
@@ -377,26 +429,149 @@ public sealed partial class LibraryPage : Page
         Frame.Navigate(typeof(LiveModePage));
     }
 
-    private void PagesGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private void PageCard_Tapped(object sender, TappedRoutedEventArgs e)
     {
+        if (sender is FrameworkElement element
+            && element.DataContext is PageCardItem item)
+        {
+            e.Handled = true;
+            OpenPage(item);
+        }
+    }
+
+    private void PageCard_GotFocus(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement element
+            && element.DataContext is PageCardItem item)
+        {
+            item.CheckboxVisibility = Visibility.Visible;
+        }
+    }
+
+    private void PageCard_KeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.OriginalSource is CheckBox or Button)
+        {
+            return;
+        }
+
+        if (e.Key is VirtualKey.Enter or VirtualKey.Space
+            && sender is FrameworkElement element
+            && element.DataContext is PageCardItem item)
+        {
+            e.Handled = true;
+            OpenPage(item);
+        }
+    }
+
+    private void PageCard_PointerEntered(object sender, PointerRoutedEventArgs e)
+    {
+        if (sender is FrameworkElement element
+            && element.DataContext is PageCardItem item)
+        {
+            item.CheckboxVisibility = Visibility.Visible;
+        }
+    }
+
+    private void PageCard_PointerExited(object sender, PointerRoutedEventArgs e)
+    {
+        if (sender is FrameworkElement element
+            && element.DataContext is PageCardItem item
+            && !item.IsSelected
+            && !PageItems.Any(card => card.IsSelected))
+        {
+            item.CheckboxVisibility = Visibility.Collapsed;
+        }
+    }
+
+    private void PageCard_SelectionChanged(object sender, RoutedEventArgs e)
+    {
+        if (sender is CheckBox checkBox
+            && checkBox.DataContext is PageCardItem item)
+        {
+            item.IsSelected = checkBox.IsChecked == true;
+            UpdateSelectionButtons();
+        }
+    }
+
+    private void PageCardMenu_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement anchor
+            || anchor.DataContext is not PageCardItem item)
+        {
+            return;
+        }
+
+        var flyout = new MenuFlyout();
+        var open = new MenuFlyoutItem { Text = "Open" };
+        open.Click += (_, _) => OpenPage(item);
+        var duplicate = new MenuFlyoutItem { Text = "Duplicate" };
+        duplicate.Click += async (_, _) => await DuplicatePagesAsync([item]);
+        var export = new MenuFlyoutItem { Text = "Export as PNG" };
+        export.Click += async (_, _) => await ExportPagesAsync([item]);
+        var move = new MenuFlyoutItem { Text = "Move to notebook" };
+        move.Click += (_, _) => ShowMoveFlyout(anchor, [item]);
+        var delete = new MenuFlyoutItem { Text = "Delete" };
+        delete.Click += async (_, _) => await DeletePagesAsync([item]);
+        flyout.Items.Add(open);
+        flyout.Items.Add(duplicate);
+        flyout.Items.Add(export);
+        flyout.Items.Add(move);
+        flyout.Items.Add(delete);
+        flyout.ShowAt(anchor);
+    }
+
+    private void OpenPage(PageCardItem item)
+    {
+        Frame.Navigate(typeof(PagePreviewPage), item.Page.Id);
+    }
+
+    private IReadOnlyList<PageCardItem> SelectedCards()
+    {
+        return PageItems.Where(item => item.IsSelected).ToList();
+    }
+
+    private void ClearSelection()
+    {
+        foreach (var item in PageItems)
+        {
+            item.IsSelected = false;
+        }
+
         UpdateSelectionButtons();
     }
 
-    private void PagesGrid_DoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
+    private void UpdateCheckboxVisibility()
     {
-        if (PagesGrid.SelectedItems.Count == 1
-            && PagesGrid.SelectedItems[0] is PageCardItem item)
+        var hasSelection = PageItems.Any(item => item.IsSelected);
+        foreach (var item in PageItems)
         {
-            e.Handled = true;
-            Frame.Navigate(typeof(PagePreviewPage), item.Page.Id);
+            item.CheckboxVisibility = item.IsSelected || hasSelection
+                ? Visibility.Visible
+                : Visibility.Collapsed;
         }
+    }
+    private void UpdateHeader()
+    {
+        var title = _notebookFilter switch
+        {
+            "__all" => "All Pages",
+            "__ungrouped" => "Ungrouped",
+            _ => _notebooks.Find(_notebookFilter)?.Title ?? "Notebook"
+        };
+
+        HeaderTitleText.Text = title;
+        HeaderCountText.Text = PageItems.Count == 1
+            ? "1 page"
+            : $"{PageItems.Count} pages";
     }
 
     private void UpdateSelectionButtons()
     {
-        var count = PagesGrid.SelectedItems.Count;
+        var count = PageItems.Count(item => item.IsSelected);
         var visibleCount = PageItems.Count;
-        OpenButton.IsEnabled = count == 1;
+        SelectionCommandBar.Visibility = count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        UpdateCheckboxVisibility();
         DuplicateButton.IsEnabled = count > 0;
         MergeButton.IsEnabled = count >= 2;
         DeleteButton.IsEnabled = count > 0;
@@ -408,17 +583,13 @@ public sealed partial class LibraryPage : Page
             : "Select all";
     }
 
-    private void Open_Click(object sender, RoutedEventArgs e)
-    {
-        if (PagesGrid.SelectedItems.Count == 1 && PagesGrid.SelectedItems[0] is PageCardItem item)
-        {
-            Frame.Navigate(typeof(PagePreviewPage), item.Page.Id);
-        }
-    }
-
     private async void Duplicate_Click(object sender, RoutedEventArgs e)
     {
-        var selected = PagesGrid.SelectedItems.OfType<PageCardItem>().ToList();
+        await DuplicatePagesAsync(SelectedCards());
+    }
+
+    private async Task DuplicatePagesAsync(IReadOnlyList<PageCardItem> selected)
+    {
         if (selected.Count == 0)
         {
             return;
@@ -440,10 +611,7 @@ public sealed partial class LibraryPage : Page
 
     private async void Merge_Click(object sender, RoutedEventArgs e)
     {
-        var selected = PagesGrid.SelectedItems
-            .OfType<PageCardItem>()
-            .OrderBy(item => PageItems.IndexOf(item))
-            .ToList();
+        var selected = SelectedCards();
         if (selected.Count < 2)
         {
             return;
@@ -469,7 +637,11 @@ public sealed partial class LibraryPage : Page
 
     private async void Delete_Click(object sender, RoutedEventArgs e)
     {
-        var selected = PagesGrid.SelectedItems.OfType<PageCardItem>().ToList();
+        await DeletePagesAsync(SelectedCards());
+    }
+
+    private async Task DeletePagesAsync(IReadOnlyList<PageCardItem> selected)
+    {
         if (selected.Count == 0)
         {
             return;
@@ -501,7 +673,11 @@ public sealed partial class LibraryPage : Page
 
     private async void ExportSelected_Click(object sender, RoutedEventArgs e)
     {
-        var selected = PagesGrid.SelectedItems.OfType<PageCardItem>().ToList();
+        await ExportPagesAsync(SelectedCards());
+    }
+
+    private async Task ExportPagesAsync(IReadOnlyList<PageCardItem> selected)
+    {
         if (selected.Count == 0)
         {
             return;
@@ -527,18 +703,14 @@ public sealed partial class LibraryPage : Page
 
     private void SelectAll_Click(object sender, RoutedEventArgs e)
     {
-        if (PageItems.Count > 0 && PagesGrid.SelectedItems.Count >= PageItems.Count)
+        var selectAll = PageItems.Count > 0 && PageItems.All(item => item.IsSelected);
+        foreach (var item in PageItems)
         {
-            PagesGrid.SelectedItems.Clear();
-        }
-        else
-        {
-            PagesGrid.SelectAll();
+            item.IsSelected = !selectAll;
         }
 
         UpdateSelectionButtons();
     }
-
     private async void Sync_Click(object sender, RoutedEventArgs e)
     {
         if (!ulong.TryParse(
@@ -622,11 +794,52 @@ public sealed partial class LibraryPage : Page
     }
 }
 
-public sealed class PageCardItem
+public sealed class PageCardItem : INotifyPropertyChanged
 {
+    private bool _isSelected;
+    private Visibility _checkboxVisibility = Visibility.Collapsed;
+
     public PageDefinition Page { get; set; } = null!;
     public IReadOnlyList<LoadedSegment> Segments { get; set; } = [];
     public BitmapImage Thumbnail { get; set; } = null!;
     public string Title { get; set; } = string.Empty;
     public string Detail { get; set; } = string.Empty;
+    public string TechnicalDetail { get; set; } = string.Empty;
+
+    public bool IsSelected
+    {
+        get => _isSelected;
+        set
+        {
+            if (_isSelected == value)
+            {
+                return;
+            }
+
+            _isSelected = value;
+            OnPropertyChanged();
+        }
+    }
+
+    public Visibility CheckboxVisibility
+    {
+        get => _checkboxVisibility;
+        set
+        {
+            if (_checkboxVisibility == value)
+            {
+                return;
+            }
+
+            _checkboxVisibility = value;
+            OnPropertyChanged();
+        }
+    }
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    private void OnPropertyChanged([CallerMemberName] string? propertyName = null)
+    {
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
+    }
 }
