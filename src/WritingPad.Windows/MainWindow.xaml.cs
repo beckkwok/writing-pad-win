@@ -79,7 +79,9 @@ public sealed partial class MainWindow : Window
 
     private void OnRootFrameNavigated(object sender, NavigationEventArgs e)
     {
-        ConnectionFooter.Visibility = e.SourcePageType == typeof(LibraryPage)
+        ConnectionFooter.Visibility =
+            e.SourcePageType == typeof(LibraryPage)
+            || e.SourcePageType == typeof(PagePreviewPage)
             ? Visibility.Collapsed
             : Visibility.Visible;
     }
@@ -118,3 +120,4 @@ public sealed partial class MainWindow : Window
             : status.SuggestedAction;
     }
 }
+
