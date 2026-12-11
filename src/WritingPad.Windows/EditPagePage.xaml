@@ -32,16 +32,87 @@
                 </Button>
                 <Button
                     x:Name="UndoButton"
+                    AutomationProperties.Name="Undo"
                     Click="Undo_Click"
                     IsEnabled="False">
                     <SymbolIcon Symbol="Undo" />
                 </Button>
                 <Button
                     x:Name="RedoButton"
+                    AutomationProperties.Name="Redo"
                     Click="Redo_Click"
                     IsEnabled="False">
                     <SymbolIcon Symbol="Redo" />
                 </Button>
+            </StackPanel>
+            <StackPanel
+                Grid.Column="1"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Center"
+                Spacing="6">
+                <StackPanel Orientation="Horizontal" Spacing="4">
+                    <ToggleButton
+                        x:Name="PenButton"
+                        AutomationProperties.Name="Pen"
+                        ToolTipService.ToolTip="Pen"
+                        Click="Pen_Click">
+                        <SymbolIcon Symbol="Edit" />
+                    </ToggleButton>
+                    <ToggleButton
+                        x:Name="TextButton"
+                        AutomationProperties.Name="Text"
+                        ToolTipService.ToolTip="Text"
+                        Click="Text_Click">
+                        <SymbolIcon Symbol="Font" />
+                    </ToggleButton>
+                    <ToggleButton
+                        x:Name="LassoButton"
+                        AutomationProperties.Name="Lasso"
+                        ToolTipService.ToolTip="Lasso"
+                        Click="Lasso_Click">
+                        <SymbolIcon Symbol="SelectAll" />
+                    </ToggleButton>
+                    <ToggleButton
+                        x:Name="EraserButton"
+                        AutomationProperties.Name="Eraser"
+                        ToolTipService.ToolTip="Eraser"
+                        Click="Eraser_Click">
+                        <FontIcon Glyph="&#xE75C;" />
+                    </ToggleButton>
+                </StackPanel>
+
+                <StackPanel
+                    x:Name="TextFormatPanel"
+                    Orientation="Horizontal"
+                    Spacing="6"
+                    Visibility="Collapsed">
+                    <ComboBox
+                        x:Name="TextSizePresetBox"
+                        Width="86"
+                        SelectionChanged="TextSizePresetBox_SelectionChanged">
+                        <ComboBoxItem Content="S" Tag="800" />
+                        <ComboBoxItem Content="M" Tag="1200" />
+                        <ComboBoxItem Content="L" Tag="1600" />
+                        <ComboBoxItem Content="XL" Tag="2200" />
+                    </ComboBox>
+                    <NumberBox
+                        x:Name="TextSizeBox"
+                        Width="100"
+                        Minimum="400"
+                        Maximum="3200"
+                        SmallChange="100"
+                        SpinButtonPlacementMode="Compact"
+                        Value="1200"
+                        ValueChanged="TextSizeBox_ValueChanged" />
+                    <ComboBox
+                        x:Name="TextColorBox"
+                        Width="100"
+                        SelectionChanged="TextColorBox_SelectionChanged">
+                        <ComboBoxItem Content="Blue" Tag="#FF18488C" />
+                        <ComboBoxItem Content="Black" Tag="#FF000000" />
+                        <ComboBoxItem Content="Red" Tag="#FFC62828" />
+                    </ComboBox>
+                </StackPanel>
             </StackPanel>
 
             <StackPanel
@@ -50,13 +121,23 @@
                 Spacing="8">
                 <Button
                     x:Name="SaveInPlaceButton"
+                    AutomationProperties.Name="Save"
                     Click="SaveInPlace_Click"
-                    Content="Save"
-                    Style="{StaticResource AccentButtonStyle}" />
+                    Style="{StaticResource AccentButtonStyle}">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <SymbolIcon Symbol="Save" />
+                        <TextBlock Text="Save" />
+                    </StackPanel>
+                </Button>
                 <Button
                     x:Name="LayersToggleButton"
-                    Click="Layers_Click"
-                    Content="Layers" />
+                    AutomationProperties.Name="Layers"
+                    Click="Layers_Click">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <SymbolIcon Symbol="List" />
+                        <TextBlock x:Name="LayersText" Text="Layers" />
+                    </StackPanel>
+                </Button>
                 <Button AutomationProperties.Name="More">
                     <SymbolIcon Symbol="More" />
                     <Button.Flyout>
@@ -96,69 +177,6 @@
                         PointerPressed="Canvas_PointerPressed"
                         PointerReleased="Canvas_PointerReleased" />
 
-                    <Border
-                        x:Name="InkToolbar"
-                        HorizontalAlignment="Center"
-                        VerticalAlignment="Top"
-                        Margin="12"
-                        Padding="6"
-                        Background="#F2FFFFFF"
-                        BorderBrush="#22000000"
-                        BorderThickness="1">
-                        <StackPanel Spacing="6">
-                            <StackPanel Orientation="Horizontal" Spacing="4">
-                                <ToggleButton
-                                    x:Name="PenButton"
-                                    Click="Pen_Click"
-                                    Content="Pen" />
-                                <ToggleButton
-                                    x:Name="TextButton"
-                                    Click="Text_Click"
-                                    Content="Text" />
-                                <ToggleButton
-                                    x:Name="LassoButton"
-                                    Click="Lasso_Click"
-                                    Content="Lasso" />
-                                <ToggleButton
-                                    x:Name="EraserButton"
-                                    Click="Eraser_Click"
-                                    Content="Eraser" />
-                            </StackPanel>
-
-                            <StackPanel
-                                x:Name="TextFormatPanel"
-                                Orientation="Horizontal"
-                                Spacing="6"
-                                Visibility="Collapsed">
-                                <ComboBox
-                                    x:Name="TextSizePresetBox"
-                                    Width="86"
-                                    SelectionChanged="TextSizePresetBox_SelectionChanged">
-                                    <ComboBoxItem Content="S" Tag="800" />
-                                    <ComboBoxItem Content="M" Tag="1200" />
-                                    <ComboBoxItem Content="L" Tag="1600" />
-                                    <ComboBoxItem Content="XL" Tag="2200" />
-                                </ComboBox>
-                                <NumberBox
-                                    x:Name="TextSizeBox"
-                                    Width="100"
-                                    Minimum="400"
-                                    Maximum="3200"
-                                    SmallChange="100"
-                                    SpinButtonPlacementMode="Compact"
-                                    Value="1200"
-                                    ValueChanged="TextSizeBox_ValueChanged" />
-                                <ComboBox
-                                    x:Name="TextColorBox"
-                                    Width="100"
-                                    SelectionChanged="TextColorBox_SelectionChanged">
-                                    <ComboBoxItem Content="Blue" Tag="#FF18488C" />
-                                    <ComboBoxItem Content="Black" Tag="#FF000000" />
-                                    <ComboBoxItem Content="Red" Tag="#FFC62828" />
-                                </ComboBox>
-                            </StackPanel>
-                        </StackPanel>
-                    </Border>
 
                     <Border
                         x:Name="SelectionPill"
@@ -329,3 +347,4 @@
         </Grid>
     </Grid>
 </Page>
+
