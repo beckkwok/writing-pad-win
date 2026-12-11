@@ -203,6 +203,7 @@
                         VerticalAlignment="Bottom"
                         Margin="12"
                         Padding="6,2"
+                        IsHitTestVisible="False"
                         Background="#D9FFFFFF"
                         BorderBrush="#22000000"
                         BorderThickness="1">

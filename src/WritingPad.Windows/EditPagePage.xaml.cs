@@ -1377,6 +1377,17 @@ public sealed partial class EditPagePage : Page
         }
         else if (LassoButton.IsChecked == true)
         {
+            if (lassoPoints.Count < 3)
+            {
+                lassoPoints =
+                [
+                    _dragStart,
+                    new Point(_dragCurrent.X, _dragStart.Y),
+                    _dragCurrent,
+                    new Point(_dragStart.X, _dragCurrent.Y)
+                ];
+            }
+
             var polygon = lassoPoints
                 .Select(point => ScreenToNote(point, scale, offsetX, offsetY))
                 .Select(point => new SelectionPoint(point.X, point.Y))
@@ -1390,7 +1401,6 @@ public sealed partial class EditPagePage : Page
             }
 
             _lassoPoints.Clear();
-            LassoButton.IsChecked = false;
         }
         else
         {
