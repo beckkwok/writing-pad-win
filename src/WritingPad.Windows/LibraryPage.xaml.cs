@@ -1,11 +1,14 @@
 ﻿using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Microsoft.UI.Xaml.Navigation;
+using Windows.System;
 using WritingPad.Core.Connectivity;
 using WritingPad.Core.Editing;
 using WritingPad.Core.Pages;
@@ -124,7 +127,8 @@ public sealed partial class LibraryPage : Page
                 Segments = segments,
                 Thumbnail = thumbnail,
                 Title = title,
-                Detail = $"{page.UpdatedAt.LocalDateTime:g} | {segments.Count} segments | {catalog.TotalPoints(page)} points{tags}"
+                Detail = $"{page.UpdatedAt.LocalDateTime:MMM d, yyyy} · {segments.Count} segment{(segments.Count == 1 ? string.Empty : "s")}",
+                TechnicalDetail = $"{page.UpdatedAt.LocalDateTime:g} | {segments.Count} segments | {catalog.TotalPoints(page)} points{tags}"
             });
         }
 
@@ -262,7 +266,7 @@ public sealed partial class LibraryPage : Page
         }
 
         _notebookFilter = item.Tag?.ToString() ?? "__all";
-        PagesGrid.SelectedItems.Clear();
+        ClearSelection();
         ApplyFilter();
     }
     private async void NewNotebook_Click(object sender, RoutedEventArgs e)
@@ -363,7 +367,11 @@ public sealed partial class LibraryPage : Page
 
     private void Move_Click(object sender, RoutedEventArgs e)
     {
-        var selected = PagesGrid.SelectedItems.OfType<PageCardItem>().ToList();
+        ShowMoveFlyout(MoveButton, SelectedCards());
+    }
+
+    private void ShowMoveFlyout(FrameworkElement anchor, IReadOnlyList<PageCardItem> selected)
+    {
         if (selected.Count == 0)
         {
             return;
@@ -380,7 +388,7 @@ public sealed partial class LibraryPage : Page
             flyout.Items.Add(item);
         }
 
-        flyout.ShowAt(MoveButton);
+        flyout.ShowAt(anchor);
     }
 
     private async Task MoveSelectedAsync(
@@ -421,21 +429,128 @@ public sealed partial class LibraryPage : Page
         Frame.Navigate(typeof(LiveModePage));
     }
 
-    private void PagesGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private void PageCard_Tapped(object sender, TappedRoutedEventArgs e)
     {
-        UpdateSelectionButtons();
-    }
-
-    private void PagesGrid_DoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
-    {
-        if (PagesGrid.SelectedItems.Count == 1
-            && PagesGrid.SelectedItems[0] is PageCardItem item)
+        if (sender is FrameworkElement element
+            && element.DataContext is PageCardItem item)
         {
             e.Handled = true;
-            Frame.Navigate(typeof(PagePreviewPage), item.Page.Id);
+            OpenPage(item);
         }
     }
 
+    private void PageCard_GotFocus(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement element
+            && element.DataContext is PageCardItem item)
+        {
+            item.CheckboxVisibility = Visibility.Visible;
+        }
+    }
+
+    private void PageCard_KeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.OriginalSource is CheckBox or Button)
+        {
+            return;
+        }
+
+        if (e.Key is VirtualKey.Enter or VirtualKey.Space
+            && sender is FrameworkElement element
+            && element.DataContext is PageCardItem item)
+        {
+            e.Handled = true;
+            OpenPage(item);
+        }
+    }
+
+    private void PageCard_PointerEntered(object sender, PointerRoutedEventArgs e)
+    {
+        if (sender is FrameworkElement element
+            && element.DataContext is PageCardItem item)
+        {
+            item.CheckboxVisibility = Visibility.Visible;
+        }
+    }
+
+    private void PageCard_PointerExited(object sender, PointerRoutedEventArgs e)
+    {
+        if (sender is FrameworkElement element
+            && element.DataContext is PageCardItem item
+            && !item.IsSelected
+            && !PageItems.Any(card => card.IsSelected))
+        {
+            item.CheckboxVisibility = Visibility.Collapsed;
+        }
+    }
+
+    private void PageCard_SelectionChanged(object sender, RoutedEventArgs e)
+    {
+        if (sender is CheckBox checkBox
+            && checkBox.DataContext is PageCardItem item)
+        {
+            item.IsSelected = checkBox.IsChecked == true;
+            UpdateSelectionButtons();
+        }
+    }
+
+    private void PageCardMenu_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement anchor
+            || anchor.DataContext is not PageCardItem item)
+        {
+            return;
+        }
+
+        var flyout = new MenuFlyout();
+        var open = new MenuFlyoutItem { Text = "Open" };
+        open.Click += (_, _) => OpenPage(item);
+        var duplicate = new MenuFlyoutItem { Text = "Duplicate" };
+        duplicate.Click += async (_, _) => await DuplicatePagesAsync([item]);
+        var export = new MenuFlyoutItem { Text = "Export as PNG" };
+        export.Click += async (_, _) => await ExportPagesAsync([item]);
+        var move = new MenuFlyoutItem { Text = "Move to notebook" };
+        move.Click += (_, _) => ShowMoveFlyout(anchor, [item]);
+        var delete = new MenuFlyoutItem { Text = "Delete" };
+        delete.Click += async (_, _) => await DeletePagesAsync([item]);
+        flyout.Items.Add(open);
+        flyout.Items.Add(duplicate);
+        flyout.Items.Add(export);
+        flyout.Items.Add(move);
+        flyout.Items.Add(delete);
+        flyout.ShowAt(anchor);
+    }
+
+    private void OpenPage(PageCardItem item)
+    {
+        Frame.Navigate(typeof(PagePreviewPage), item.Page.Id);
+    }
+
+    private IReadOnlyList<PageCardItem> SelectedCards()
+    {
+        return PageItems.Where(item => item.IsSelected).ToList();
+    }
+
+    private void ClearSelection()
+    {
+        foreach (var item in PageItems)
+        {
+            item.IsSelected = false;
+        }
+
+        UpdateSelectionButtons();
+    }
+
+    private void UpdateCheckboxVisibility()
+    {
+        var hasSelection = PageItems.Any(item => item.IsSelected);
+        foreach (var item in PageItems)
+        {
+            item.CheckboxVisibility = item.IsSelected || hasSelection
+                ? Visibility.Visible
+                : Visibility.Collapsed;
+        }
+    }
     private void UpdateHeader()
     {
         var title = _notebookFilter switch
@@ -453,9 +568,10 @@ public sealed partial class LibraryPage : Page
 
     private void UpdateSelectionButtons()
     {
-        var count = PagesGrid.SelectedItems.Count;
+        var count = PageItems.Count(item => item.IsSelected);
         var visibleCount = PageItems.Count;
         SelectionCommandBar.Visibility = count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        UpdateCheckboxVisibility();
         DuplicateButton.IsEnabled = count > 0;
         MergeButton.IsEnabled = count >= 2;
         DeleteButton.IsEnabled = count > 0;
@@ -469,7 +585,11 @@ public sealed partial class LibraryPage : Page
 
     private async void Duplicate_Click(object sender, RoutedEventArgs e)
     {
-        var selected = PagesGrid.SelectedItems.OfType<PageCardItem>().ToList();
+        await DuplicatePagesAsync(SelectedCards());
+    }
+
+    private async Task DuplicatePagesAsync(IReadOnlyList<PageCardItem> selected)
+    {
         if (selected.Count == 0)
         {
             return;
@@ -491,10 +611,7 @@ public sealed partial class LibraryPage : Page
 
     private async void Merge_Click(object sender, RoutedEventArgs e)
     {
-        var selected = PagesGrid.SelectedItems
-            .OfType<PageCardItem>()
-            .OrderBy(item => PageItems.IndexOf(item))
-            .ToList();
+        var selected = SelectedCards();
         if (selected.Count < 2)
         {
             return;
@@ -520,7 +637,11 @@ public sealed partial class LibraryPage : Page
 
     private async void Delete_Click(object sender, RoutedEventArgs e)
     {
-        var selected = PagesGrid.SelectedItems.OfType<PageCardItem>().ToList();
+        await DeletePagesAsync(SelectedCards());
+    }
+
+    private async Task DeletePagesAsync(IReadOnlyList<PageCardItem> selected)
+    {
         if (selected.Count == 0)
         {
             return;
@@ -552,7 +673,11 @@ public sealed partial class LibraryPage : Page
 
     private async void ExportSelected_Click(object sender, RoutedEventArgs e)
     {
-        var selected = PagesGrid.SelectedItems.OfType<PageCardItem>().ToList();
+        await ExportPagesAsync(SelectedCards());
+    }
+
+    private async Task ExportPagesAsync(IReadOnlyList<PageCardItem> selected)
+    {
         if (selected.Count == 0)
         {
             return;
@@ -578,18 +703,14 @@ public sealed partial class LibraryPage : Page
 
     private void SelectAll_Click(object sender, RoutedEventArgs e)
     {
-        if (PageItems.Count > 0 && PagesGrid.SelectedItems.Count >= PageItems.Count)
+        var selectAll = PageItems.Count > 0 && PageItems.All(item => item.IsSelected);
+        foreach (var item in PageItems)
         {
-            PagesGrid.SelectedItems.Clear();
-        }
-        else
-        {
-            PagesGrid.SelectAll();
+            item.IsSelected = !selectAll;
         }
 
         UpdateSelectionButtons();
     }
-
     private async void Sync_Click(object sender, RoutedEventArgs e)
     {
         if (!ulong.TryParse(
@@ -673,11 +794,52 @@ public sealed partial class LibraryPage : Page
     }
 }
 
-public sealed class PageCardItem
+public sealed class PageCardItem : INotifyPropertyChanged
 {
+    private bool _isSelected;
+    private Visibility _checkboxVisibility = Visibility.Collapsed;
+
     public PageDefinition Page { get; set; } = null!;
     public IReadOnlyList<LoadedSegment> Segments { get; set; } = [];
     public BitmapImage Thumbnail { get; set; } = null!;
     public string Title { get; set; } = string.Empty;
     public string Detail { get; set; } = string.Empty;
+    public string TechnicalDetail { get; set; } = string.Empty;
+
+    public bool IsSelected
+    {
+        get => _isSelected;
+        set
+        {
+            if (_isSelected == value)
+            {
+                return;
+            }
+
+            _isSelected = value;
+            OnPropertyChanged();
+        }
+    }
+
+    public Visibility CheckboxVisibility
+    {
+        get => _checkboxVisibility;
+        set
+        {
+            if (_checkboxVisibility == value)
+            {
+                return;
+            }
+
+            _checkboxVisibility = value;
+            OnPropertyChanged();
+        }
+    }
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    private void OnPropertyChanged([CallerMemberName] string? propertyName = null)
+    {
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
+    }
 }

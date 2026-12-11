@@ -20,13 +20,15 @@ Related: issues #54, #79, #82, #83
 - Page bulk actions are contextual:
   - Duplicate, Move, Export, Delete at 1+ selected pages
   - Merge at 2+ selected pages
-- Removed the permanent Open page action; page cards still open by double-click.
+- Removed the permanent Open page action; cards now open on single click/tap or Enter/Space.
+- Cards show a selection checkbox and `...` page-actions menu on hover, focus, or while selection is active.
+- Per-card menu supports Open, Duplicate, Export as PNG, Move, and Delete.
+- Card metadata is compact; full segment/point/tag details are in a tooltip.
 - Removed the old notebook filter dropdown and permanent notebook buttons.
 
 ## Not included
 
-- Card click-triggered open, hover checkboxes, and per-card menus (#84).
-- CommandBar styling polish and UI automation coverage for selection state.
+- CommandBar styling polish and comprehensive UI automation coverage.
 - Open Page and Edit Page redesigns.
 
 ## Verification

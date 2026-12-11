@@ -175,9 +175,7 @@
                 <GridView
                     x:Name="PagesGrid"
                     ItemsSource="{x:Bind PageItems}"
-                    DoubleTapped="PagesGrid_DoubleTapped"
-                    SelectionChanged="PagesGrid_SelectionChanged"
-                    SelectionMode="Multiple">
+                    SelectionMode="None">
                     <GridView.ItemTemplate>
                         <DataTemplate>
                             <Border
@@ -185,25 +183,47 @@
                                 Margin="0,0,16,16"
                                 Padding="12"
                                 BorderBrush="#22000000"
-                                BorderThickness="1">
-                                <StackPanel Spacing="8">
-                                    <Image
-                                        Width="236"
-                                        Height="180"
-                                        Source="{Binding Thumbnail}"
-                                        Stretch="Uniform" />
-                                    <TextBlock
-                                        FontWeight="SemiBold"
-                                        Text="{Binding Title}" />
-                                    <TextBlock
-                                        Foreground="#666666"
-                                        Text="{Binding Detail}" />
-                                </StackPanel>
+                                BorderThickness="1"
+                                PointerEntered="PageCard_PointerEntered"
+                                PointerExited="PageCard_PointerExited"
+                                ToolTipService.ToolTip="{Binding TechnicalDetail}">
+                                <Grid>
+                                    <StackPanel
+                                        Background="Transparent"
+                                        Spacing="8"
+                                        Tapped="PageCard_Tapped">
+                                        <Image
+                                            Width="236"
+                                            Height="180"
+                                            Source="{Binding Thumbnail}"
+                                            Stretch="Uniform" />
+                                        <TextBlock
+                                            FontWeight="SemiBold"
+                                            Text="{Binding Title}" />
+                                        <TextBlock
+                                            Foreground="#666666"
+                                            Text="{Binding Detail}" />
+                                    </StackPanel>
+                                    <CheckBox
+                                        x:Name="SelectCheckBox"
+                                        HorizontalAlignment="Left"
+                                        VerticalAlignment="Top"
+                                        Checked="PageCard_SelectionChanged"
+                                        IsChecked="{Binding IsSelected, Mode=TwoWay}"
+                                        Unchecked="PageCard_SelectionChanged"
+                                        Visibility="{Binding CheckboxVisibility}" />
+                                    <Button
+                                        x:Name="CardMenuButton"
+                                        Content="…"
+                                        HorizontalAlignment="Right"
+                                        VerticalAlignment="Top"
+                                        Click="PageCardMenu_Click"
+                                        Visibility="{Binding CheckboxVisibility}" />
+                                </Grid>
                             </Border>
                         </DataTemplate>
                     </GridView.ItemTemplate>
                 </GridView>
-
                 <TextBlock
                     x:Name="EmptyText"
                     HorizontalAlignment="Center"
