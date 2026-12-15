@@ -816,6 +816,12 @@ public sealed partial class EditPagePage : Page
             return;
         }
 
+        if (existing is null
+            && (point.X < 0 || point.X > NoteWidth || point.Y < 0 || point.Y > NoteHeight))
+        {
+            return;
+        }
+
         _inlineEditActive = true;
         _inlineTextId = existing?.Id;
         _inlineTextPoint = point;
