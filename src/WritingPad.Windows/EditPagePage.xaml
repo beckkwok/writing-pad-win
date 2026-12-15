@@ -176,7 +176,8 @@
                         PointerMoved="Canvas_PointerMoved"
                         PointerPressed="Canvas_PointerPressed"
                         PointerReleased="Canvas_PointerReleased"
-                        DoubleTapped="Canvas_DoubleTapped" />
+                        DoubleTapped="Canvas_DoubleTapped"
+                        SizeChanged="Canvas_SizeChanged" />
 
                     <TextBox
                         x:Name="InlineTextBox"

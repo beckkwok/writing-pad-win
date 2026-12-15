@@ -832,27 +832,56 @@ public sealed partial class EditPagePage : Page
         }
 
         TextFormatFlyout?.Hide();
-        var (scale, offsetX, offsetY) = GetTransform((float)Canvas.ActualWidth, (float)Canvas.ActualHeight);
-        var fontSize = existing?.FontSize ?? _textFontSize;
-        var color = existing?.Color ?? _textColor;
-        var width = existing is null
-            ? 220
-            : Math.Clamp(TextMetrics.MeasureWidth(existing) * scale + 20, 140, 420);
-        InlineTextBox.FontSize = Math.Clamp(fontSize * scale, 12, 72);
-        InlineTextBox.Foreground = new SolidColorBrush(ParseTextColor(color));
-        InlineTextBox.Width = width;
         InlineTextBox.Text = existing?.Text ?? string.Empty;
-        double x = offsetX + ((float)point.X * scale);
-        double y = offsetY + ((float)point.Y * scale);
-        x = Math.Clamp(x, 8, Math.Max(8, (float)Canvas.ActualWidth - width - 8));
-        y = Math.Clamp(y, 8, Math.Max(8, (float)Canvas.ActualHeight - 80));
-        InlineTextBox.Margin = new Thickness(x, y, 0, 0);
+        PositionInlineTextEditor();
         InlineTextBox.Visibility = Visibility.Visible;
         InlineTextBox.Focus(FocusState.Programmatic);
         InlineTextBox.SelectionStart = InlineTextBox.Text.Length;
         UpdateButtons();
         UpdateInfo();
         Canvas.Invalidate();
+    }
+
+    private void PositionInlineTextEditor()
+    {
+        if (!_inlineEditActive)
+        {
+            return;
+        }
+
+        var existing = _inlineTextId is null
+            ? null
+            : _document?.Texts.FirstOrDefault(text => text.Id == _inlineTextId);
+        var fontSize = existing?.FontSize ?? _textFontSize;
+        var color = existing?.Color ?? _textColor;
+        var (scale, offsetX, offsetY) = GetTransform((float)Canvas.ActualWidth, (float)Canvas.ActualHeight);
+        var width = _inlineTextId is null
+            ? 220
+            : Math.Clamp(
+                TextMetrics.MeasureWidth(
+                    InlineTextBox.Text,
+                    existing?.FontFamily ?? "Segoe UI",
+                    fontSize,
+                    existing?.IsBold ?? _textIsBold,
+                    existing?.IsItalic ?? _textIsItalic) * scale + 20,
+                140,
+                420);
+        InlineTextBox.FontSize = Math.Clamp(fontSize * scale, 12, 72);
+        InlineTextBox.Foreground = new SolidColorBrush(ParseTextColor(color));
+        InlineTextBox.Width = width;
+        double x = offsetX + ((float)_inlineTextPoint.X * scale);
+        double y = offsetY + ((float)_inlineTextPoint.Y * scale);
+        x = Math.Clamp(x, 8, Math.Max(8, (float)Canvas.ActualWidth - width - 8));
+        y = Math.Clamp(y, 8, Math.Max(8, (float)Canvas.ActualHeight - 80));
+        InlineTextBox.Margin = new Thickness(x, y, 0, 0);
+    }
+
+    private void Canvas_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (_inlineEditActive)
+        {
+            PositionInlineTextEditor();
+        }
     }
 
     private async Task CommitInlineTextAsync()
