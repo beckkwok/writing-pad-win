@@ -883,11 +883,16 @@ public sealed partial class EditPagePage : Page
             }
 
             var id = Guid.NewGuid().ToString("N");
+            var (x, y) = ClampTextToPage(
+                _inlineTextPoint.X,
+                _inlineTextPoint.Y,
+                content,
+                _textFontSize);
             _document.Texts.Add(new EditableTextRecord(
                 id,
                 content,
-                _inlineTextPoint.X,
-                _inlineTextPoint.Y,
+                x,
+                y,
                 _textFontSize,
                 "Segoe UI",
                 _textColor)
@@ -908,7 +913,8 @@ public sealed partial class EditPagePage : Page
                 }
 
                 var index = _document.Texts.FindIndex(text => text.Id == targetId);
-                _document.Texts[index] = existing with { Text = content };
+                var (x, y) = ClampTextToPage(existing.X, existing.Y, content, existing.FontSize);
+                _document.Texts[index] = existing with { Text = content, X = x, Y = y };
             }
 
             _selectedTextId = targetId;
@@ -977,6 +983,18 @@ public sealed partial class EditPagePage : Page
             e.Handled = true;
             BeginInlineTextEdit(hit, new SelectionPoint(hit.X, hit.Y));
         }
+    }
+    private static (double X, double Y) ClampTextToPage(
+        double x,
+        double y,
+        string content,
+        double fontSize)
+    {
+        var width = Math.Max(1, content.Length * fontSize * 0.6);
+        var height = fontSize * 1.2;
+        return (
+            Math.Clamp(x, 0, Math.Max(0, NoteWidth - width)),
+            Math.Clamp(y, 0, Math.Max(0, NoteHeight - height)));
     }
     private void DeleteSelectedText()
     {
@@ -1474,12 +1492,13 @@ public sealed partial class EditPagePage : Page
                 var text = _document.Texts.FirstOrDefault(item => item.Id == _selectedTextId);
                 if (text is not null)
                 {
+                    var (x, y) = ClampTextToPage(
+                        notePoint.X + _textDragOffsetX,
+                        notePoint.Y + _textDragOffsetY,
+                        text.Text,
+                        text.FontSize);
                     var index = _document.Texts.FindIndex(item => item.Id == text.Id);
-                    _document.Texts[index] = text with
-                    {
-                        X = notePoint.X + _textDragOffsetX,
-                        Y = notePoint.Y + _textDragOffsetY
-                    };
+                    _document.Texts[index] = text with { X = x, Y = y };
                 }
             }
 

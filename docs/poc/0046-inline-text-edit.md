@@ -15,6 +15,7 @@ Related: issues #104, #103
 - Focus loss commits; Save, Save as new page, and Back commit an active inline edit first.
 - New text inherits current size/color/bold/italic settings.
 - New text placement is rejected outside the page note bounds.
+- Dragging and editing clamp text boxes so they stay within the page bounds.
 - Existing text preserves its format while editing content.
 - Undo/redo, save/reopen, and duplicate-page behavior use the normal editable document.
 
