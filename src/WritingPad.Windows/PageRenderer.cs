@@ -3,6 +3,7 @@ using Microsoft.Graphics.Canvas;
 using Microsoft.Graphics.Canvas.Text;
 using Microsoft.Graphics.Canvas.UI.Xaml;
 using Windows.UI;
+using Windows.UI.Text;
 using WritingPad.Core.Editing;
 using WritingPad.Core.Export;
 using WritingPad.Core.Recorded;
@@ -169,6 +170,8 @@ internal static class PageRenderer
             {
                 FontFamily = text.FontFamily,
                 FontSize = (float)(text.FontSize * scale),
+                FontWeight = text.IsBold ? Microsoft.UI.Text.FontWeights.Bold : Microsoft.UI.Text.FontWeights.Normal,
+                FontStyle = text.IsItalic ? FontStyle.Italic : FontStyle.Normal,
                 WordWrapping = CanvasWordWrapping.NoWrap
             };
             session.DrawText(

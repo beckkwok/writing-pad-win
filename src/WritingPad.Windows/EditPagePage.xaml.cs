@@ -12,6 +12,7 @@ using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Navigation;
 using Windows.Foundation;
 using Windows.UI;
+using Windows.UI.Text;
 using WritingPad.Core.Editing;
 using WritingPad.Core.Live;
 using WritingPad.Core.Pages;
@@ -723,6 +724,8 @@ public sealed partial class EditPagePage : Page
             {
                 FontFamily = text.FontFamily,
                 FontSize = (float)(text.FontSize * scale),
+                FontWeight = text.IsBold ? Microsoft.UI.Text.FontWeights.Bold : Microsoft.UI.Text.FontWeights.Normal,
+                FontStyle = text.IsItalic ? FontStyle.Italic : FontStyle.Normal,
                 WordWrapping = CanvasWordWrapping.NoWrap
             };
             session.DrawText(
@@ -1797,5 +1800,3 @@ public sealed class LayerListItem
 
     public override string ToString() => DisplayName;
 }
-
-

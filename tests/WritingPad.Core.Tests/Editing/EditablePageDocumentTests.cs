@@ -75,6 +75,10 @@ public sealed class EditablePageDocumentTests
             Texts =
             [
                 new EditableTextRecord("text-1", "hello", 10, 20, 1200, "Segoe UI", "#FF000000")
+                {
+                    IsBold = true,
+                    IsItalic = true
+                }
             ]
         };
         await EditablePageStore.SaveAsync(sourcePath, source);
@@ -86,7 +90,10 @@ public sealed class EditablePageDocumentTests
         Assert.True(copied);
         Assert.NotNull(loaded);
         Assert.Equal("page-copy", loaded.PageId);
-        Assert.Equal("hello", Assert.Single(loaded.Texts).Text);
+        var copiedText = Assert.Single(loaded.Texts);
+        Assert.Equal("hello", copiedText.Text);
+        Assert.True(copiedText.IsBold);
+        Assert.True(copiedText.IsItalic);
         Assert.Single(loaded.Layers);
         Assert.Equal("page-source", original!.PageId);
         Assert.Equal("hello", Assert.Single(original.Texts).Text);
@@ -94,6 +101,65 @@ public sealed class EditablePageDocumentTests
         File.Delete(destinationPath);
     }
 
+    [Fact]
+    public async Task Store_RoundTripsBoldAndItalicFormatting()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"writingpad-format-{Guid.NewGuid():N}.json");
+        var document = EditablePageFactory.FromPages("page-1", [Page(1)]) with
+        {
+            Texts =
+            [
+                new EditableTextRecord("t1", "formatted", 10, 20, 1600, "Segoe UI", "#FF18488C")
+                {
+                    IsBold = true,
+                    IsItalic = true
+                }
+            ]
+        };
+
+        await EditablePageStore.SaveAsync(path, document);
+        var loaded = await EditablePageStore.LoadAsync(path);
+
+        Assert.NotNull(loaded);
+        var text = Assert.Single(loaded.Texts);
+        Assert.True(text.IsBold);
+        Assert.True(text.IsItalic);
+        File.Delete(path);
+    }
+
+    [Fact]
+    public async Task Store_OldTextJsonDefaultsBoldAndItalicToFalse()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"writingpad-legacy-text-{Guid.NewGuid():N}.json");
+        await File.WriteAllTextAsync(
+            path,
+            """
+            {
+              "SchemaVersion": 1,
+              "PageId": "page-old",
+              "Layers": [],
+              "Texts": [
+                {
+                  "Id": "t1",
+                  "Text": "legacy",
+                  "X": 10,
+                  "Y": 20,
+                  "FontSize": 1200,
+                  "FontFamily": "Segoe UI",
+                  "Color": "#FF000000"
+                }
+              ]
+            }
+            """);
+
+        var loaded = await EditablePageStore.LoadAsync(path);
+
+        Assert.NotNull(loaded);
+        var text = Assert.Single(loaded.Texts);
+        Assert.False(text.IsBold);
+        Assert.False(text.IsItalic);
+        File.Delete(path);
+    }
     [Fact]
     public async Task CopyForPageAsync_MissingSourceReturnsFalse()
     {
