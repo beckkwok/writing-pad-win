@@ -217,6 +217,46 @@
                     </Border>
 
                     <Border
+                        x:Name="TextSelectionPopup"
+                        HorizontalAlignment="Left"
+                        VerticalAlignment="Top"
+                        Padding="4"
+                        Background="#F2FFFFFF"
+                        BorderBrush="#22000000"
+                        BorderThickness="1"
+                        Visibility="Collapsed">
+                        <StackPanel Orientation="Horizontal" Spacing="4">
+                            <ComboBox
+                                x:Name="PopupTextSizePresetBox"
+                                Width="76"
+                                SelectionChanged="PopupTextSizePresetBox_SelectionChanged">
+                                <ComboBoxItem Content="S" Tag="800" />
+                                <ComboBoxItem Content="M" Tag="1200" />
+                                <ComboBoxItem Content="L" Tag="1600" />
+                                <ComboBoxItem Content="XL" Tag="2200" />
+                            </ComboBox>
+                            <NumberBox
+                                x:Name="PopupTextSizeBox"
+                                Width="96"
+                                Minimum="400"
+                                Maximum="3200"
+                                SmallChange="100"
+                                SpinButtonPlacementMode="Compact"
+                                Value="1200"
+                                ValueChanged="PopupTextSizeBox_ValueChanged" />
+                            <ToggleButton
+                                x:Name="TextBoldToggle"
+                                AutomationProperties.Name="Bold"
+                                Click="TextBold_Click"
+                                Content="B" />
+                            <ToggleButton
+                                x:Name="TextItalicToggle"
+                                AutomationProperties.Name="Italic"
+                                Click="TextItalic_Click"
+                                Content="I" />
+                        </StackPanel>
+                    </Border>
+                    <Border
                         HorizontalAlignment="Left"
                         VerticalAlignment="Bottom"
                         Margin="12"
@@ -347,4 +387,3 @@
         </Grid>
     </Grid>
 </Page>
-
