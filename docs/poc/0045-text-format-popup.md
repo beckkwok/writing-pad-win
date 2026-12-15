@@ -14,7 +14,7 @@ Related: issues #106, #103
   - italic toggle
 - Popup reflects the selected text's current size/bold/italic values.
 - Formatting applies immediately to the selected text with undo snapshots.
-- Popup is a Flyout anchored near the text and reopens at the new position after dragging.
+- Popup is a Flyout anchored near the text and reopens after pointer release/dragging.
 - Popup hides when selection/tool changes.
 - New text inherits the current text formatting fields.
 - Header size/color controls and popup size controls stay synchronized.
