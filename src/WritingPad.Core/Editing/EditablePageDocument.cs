@@ -23,7 +23,12 @@ public sealed record EditableTextRecord(
     double Y,
     double FontSize,
     string FontFamily,
-    string Color);
+    string Color)
+{
+    public bool IsBold { get; init; }
+
+    public bool IsItalic { get; init; }
+}
 
 public sealed record EditablePageDocument(string PageId)
 {
