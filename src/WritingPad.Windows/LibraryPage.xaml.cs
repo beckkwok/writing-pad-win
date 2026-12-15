@@ -33,6 +33,10 @@ public sealed partial class LibraryPage : Page
     {
         InitializeComponent();
         SortBox.SelectedIndex = 0;
+        if (LibraryNav.SettingsItem is NavigationViewItem settingsItem)
+        {
+            settingsItem.Content = "Configuration";
+        }
         Loaded += LibraryPage_Loaded;
         Unloaded += LibraryPage_Unloaded;
     }
@@ -267,7 +271,18 @@ public sealed partial class LibraryPage : Page
         NavigationView sender,
         NavigationViewSelectionChangedEventArgs args)
     {
-        if (_updatingNotebookFilter || args.SelectedItem is not NavigationViewItem item)
+        if (_updatingNotebookFilter)
+        {
+            return;
+        }
+
+        if (args.IsSettingsSelected)
+        {
+            Frame.Navigate(typeof(ConfigurationPage));
+            return;
+        }
+
+        if (args.SelectedItem is not NavigationViewItem item)
         {
             return;
         }

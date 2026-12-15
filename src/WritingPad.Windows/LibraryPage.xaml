@@ -11,7 +11,7 @@
     <NavigationView
         x:Name="LibraryNav"
         IsBackButtonVisible="Collapsed"
-        IsSettingsVisible="False"
+        IsSettingsVisible="True"
         OpenPaneLength="250"
         PaneDisplayMode="Left"
         SelectionChanged="LibraryNav_SelectionChanged">

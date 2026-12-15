@@ -9,25 +9,23 @@ public sealed record LoadedSegment(ImportSegment Info, RecordedPage Page);
 
 internal sealed class PageCatalog
 {
-    public static string RootDirectory { get; } = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "WritingPad");
+    public static string RootDirectory => RepositoryPaths.RepositoryRoot;
 
-    public static string RawImportsDirectory { get; } = Path.Combine(RootDirectory, "raw-imports");
+    public static string RawImportsDirectory => RepositoryPaths.RawImportsDirectory;
 
-    public static string LiveSegmentsDirectory { get; } = Path.Combine(RootDirectory, "live-segments");
+    public static string LiveSegmentsDirectory => RepositoryPaths.LiveSegmentsDirectory;
 
-    public static string PagesPath { get; } = Path.Combine(RootDirectory, "pages.json");
+    public static string PagesPath => RepositoryPaths.PagesPath;
 
-    public static string NotebooksPath { get; } = Path.Combine(RootDirectory, "notebooks.json");
+    public static string NotebooksPath => RepositoryPaths.NotebooksPath;
 
-    public static string EditablePagesDirectory { get; } = Path.Combine(RootDirectory, "editable-pages");
+    public static string EditablePagesDirectory => RepositoryPaths.EditablePagesDirectory;
 
-    public static string EditHistoryDirectory { get; } = Path.Combine(RootDirectory, "edit-history");
+    public static string EditHistoryDirectory => RepositoryPaths.EditHistoryDirectory;
 
-    public static string ExportsDirectory { get; } = Path.Combine(RootDirectory, "exports");
+    public static string ExportsDirectory => RepositoryPaths.ExportsDirectory;
 
-    public static string ThumbnailsDirectory { get; } = Path.Combine(RootDirectory, "cache", "page-thumbs");
+    public static string ThumbnailsDirectory => RepositoryPaths.ThumbnailsDirectory;
 
     public PageStore Store { get; private set; } = new();
 
@@ -142,6 +140,3 @@ internal sealed class PageCatalog
         }
     }
 }
-
-
-

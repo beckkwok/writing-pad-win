@@ -22,6 +22,8 @@ namespace WritingPad_Windows;
 public partial class App : Application
 {
     private Window? _window;
+
+    public static Window? MainWindowInstance { get; private set; }
     
     /// <summary>
     /// Initializes the singleton application object.  This is the first line of authored code
@@ -38,7 +40,9 @@ public partial class App : Application
     /// <param name="args">Details about the launch request and process.</param>
     protected override void OnLaunched(Microsoft.UI.Xaml.LaunchActivatedEventArgs args)
     {
+        RepositoryPaths.Initialize();
         _window = new MainWindow();
+        MainWindowInstance = _window;
         _window.Activate();
     }
 }

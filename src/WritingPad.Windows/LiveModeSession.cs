@@ -318,9 +318,7 @@ internal sealed class LiveModeSession : IAsyncDisposable
 
     private static byte[] LoadOrCreateAppId()
     {
-        var directory = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "WritingPad");
+        var directory = RepositoryPaths.LocalDataDirectory;
         Directory.CreateDirectory(directory);
         var path = Path.Combine(directory, "appid.hex");
         if (File.Exists(path))
@@ -347,6 +345,3 @@ internal sealed class LiveModeSession : IAsyncDisposable
         await StopAsync(updateStatus: false);
     }
 }
-
-
-
