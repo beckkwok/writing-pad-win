@@ -616,7 +616,11 @@ public sealed partial class LibraryPage : Page
             var page = store.Pages.FirstOrDefault(candidate => candidate.Id == item.Page.Id);
             if (page is not null)
             {
-                store.DuplicatePage(page, DateTimeOffset.UtcNow);
+                var copy = store.DuplicatePage(page, DateTimeOffset.UtcNow);
+                await EditablePageStore.CopyForPageAsync(
+                    Path.Combine(PageCatalog.EditablePagesDirectory, $"{page.Id}.json"),
+                    Path.Combine(PageCatalog.EditablePagesDirectory, $"{copy.Id}.json"),
+                    copy.Id);
             }
         }
 

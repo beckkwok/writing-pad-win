@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using WritingPad.Core.Storage;
 
 namespace WritingPad.Core.Editing;
@@ -36,6 +36,20 @@ public static class EditablePageStore
         return document;
     }
 
+    public static async Task<bool> CopyForPageAsync(
+        string sourcePath,
+        string destinationPath,
+        string newPageId)
+    {
+        var document = await LoadAsync(sourcePath);
+        if (document is null)
+        {
+            return false;
+        }
+
+        await SaveAsync(destinationPath, document with { PageId = newPageId });
+        return true;
+    }
     public static async Task SaveAsync(string path, EditablePageDocument document)
     {
         var directory = Path.GetDirectoryName(path);
