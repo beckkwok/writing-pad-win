@@ -43,7 +43,14 @@ public sealed partial class EditPagePage : Page
     private readonly List<RecordedPoint> _penPoints = [];
     private double _textFontSize = 1200;
     private string _textColor = "#FF18488C";
+    private bool _textIsBold;
+    private bool _textIsItalic;
     private bool _updatingTextFormat;
+    private ComboBox? PopupTextSizePresetBox;
+    private NumberBox? PopupTextSizeBox;
+    private ToggleButton? TextBoldToggle;
+    private ToggleButton? TextItalicToggle;
+    private Flyout? TextFormatFlyout;
 
     private PageDefinition? _page;
     private EditablePageDocument? _document;
@@ -267,11 +274,7 @@ public sealed partial class EditPagePage : Page
             return;
         }
 
-        _textFontSize = size;
-        _updatingTextFormat = true;
-        TextSizeBox.Value = size;
-        _updatingTextFormat = false;
-        ApplyTextFormatToSelection();
+        SetTextFontSize(size);
     }
 
     private void TextSizeBox_ValueChanged(NumberBox sender, NumberBoxValueChangedEventArgs args)
@@ -281,12 +284,46 @@ public sealed partial class EditPagePage : Page
             return;
         }
 
-        _textFontSize = args.NewValue;
+        SetTextFontSize(args.NewValue);
+    }
+
+    private void PopupTextSizePresetBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_updatingTextFormat
+            || PopupTextSizePresetBox?.SelectedItem is not ComboBoxItem item
+            || !double.TryParse(item.Tag?.ToString(), out var size))
+        {
+            return;
+        }
+
+        SetTextFontSize(size);
+    }
+
+    private void PopupTextSizeBox_ValueChanged(NumberBox sender, NumberBoxValueChangedEventArgs args)
+    {
+        if (_updatingTextFormat || double.IsNaN(args.NewValue))
+        {
+            return;
+        }
+
+        SetTextFontSize(args.NewValue);
+    }
+
+    private void SetTextFontSize(double size)
+    {
+        EnsureTextFormatPopup();
+        _textFontSize = size;
         _updatingTextFormat = true;
+        TextSizeBox.Value = size;
+        PopupTextSizeBox!.Value = size;
         var matching = TextSizePresetBox.Items
             .OfType<ComboBoxItem>()
-            .FirstOrDefault(item => item.Tag?.ToString() == args.NewValue.ToString("0"));
+            .FirstOrDefault(item => item.Tag?.ToString() == size.ToString("0"));
         TextSizePresetBox.SelectedItem = matching;
+        var popupMatching = PopupTextSizePresetBox!.Items
+            .OfType<ComboBoxItem>()
+            .FirstOrDefault(item => item.Tag?.ToString() == size.ToString("0"));
+        PopupTextSizePresetBox.SelectedItem = popupMatching;
         _updatingTextFormat = false;
         ApplyTextFormatToSelection();
     }
@@ -303,6 +340,18 @@ public sealed partial class EditPagePage : Page
         ApplyTextFormatToSelection();
     }
 
+    private void TextBold_Click(object sender, RoutedEventArgs e)
+    {
+        _textIsBold = TextBoldToggle?.IsChecked == true;
+        ApplyTextFormatToSelection();
+    }
+
+    private void TextItalic_Click(object sender, RoutedEventArgs e)
+    {
+        _textIsItalic = TextItalicToggle?.IsChecked == true;
+        ApplyTextFormatToSelection();
+    }
+
     private void ApplyTextFormatToSelection()
     {
         if (_document is null || _selectedTextId is null)
@@ -313,7 +362,9 @@ public sealed partial class EditPagePage : Page
         var text = _document.Texts.FirstOrDefault(item => item.Id == _selectedTextId);
         if (text is null
             || (text.FontSize == _textFontSize
-                && text.Color.Equals(_textColor, StringComparison.OrdinalIgnoreCase)))
+                && text.Color.Equals(_textColor, StringComparison.OrdinalIgnoreCase)
+                && text.IsBold == _textIsBold
+                && text.IsItalic == _textIsItalic))
         {
             return;
         }
@@ -327,7 +378,9 @@ public sealed partial class EditPagePage : Page
         _document.Texts[index] = text with
         {
             FontSize = _textFontSize,
-            Color = _textColor
+            Color = _textColor,
+            IsBold = _textIsBold,
+            IsItalic = _textIsItalic
         };
         UpdateInfo();
         Canvas.Invalidate();
@@ -335,20 +388,107 @@ public sealed partial class EditPagePage : Page
 
     private void SyncTextFormatControls(EditableTextRecord? text)
     {
+        EnsureTextFormatPopup();
         _updatingTextFormat = true;
         _textFontSize = text?.FontSize ?? 1200;
         _textColor = text?.Color ?? "#FF18488C";
+        _textIsBold = text?.IsBold ?? false;
+        _textIsItalic = text?.IsItalic ?? false;
         TextSizeBox.Value = _textFontSize;
-        TextSizePresetBox.SelectedItem = TextSizePresetBox.Items
+        PopupTextSizeBox!.Value = _textFontSize;
+        var preset = TextSizePresetBox.Items
             .OfType<ComboBoxItem>()
             .FirstOrDefault(item => item.Tag?.ToString() == _textFontSize.ToString("0"));
+        TextSizePresetBox.SelectedItem = preset;
+        var popupPreset = PopupTextSizePresetBox!.Items
+            .OfType<ComboBoxItem>()
+            .FirstOrDefault(item => item.Tag?.ToString() == _textFontSize.ToString("0"));
+        PopupTextSizePresetBox.SelectedItem = popupPreset;
         TextColorBox.SelectedItem = TextColorBox.Items
             .OfType<ComboBoxItem>()
             .FirstOrDefault(item => string.Equals(
                 item.Tag?.ToString(),
                 _textColor,
                 StringComparison.OrdinalIgnoreCase));
+        TextBoldToggle!.IsChecked = _textIsBold;
+        TextItalicToggle!.IsChecked = _textIsItalic;
         _updatingTextFormat = false;
+    }
+    private void EnsureTextFormatPopup()
+    {
+        if (TextFormatFlyout is not null)
+        {
+            return;
+        }
+
+        PopupTextSizePresetBox = new ComboBox { Width = 76 };
+        PopupTextSizePresetBox.Items.Add(new ComboBoxItem { Content = "S", Tag = "800" });
+        PopupTextSizePresetBox.Items.Add(new ComboBoxItem { Content = "M", Tag = "1200" });
+        PopupTextSizePresetBox.Items.Add(new ComboBoxItem { Content = "L", Tag = "1600" });
+        PopupTextSizePresetBox.Items.Add(new ComboBoxItem { Content = "XL", Tag = "2200" });
+        PopupTextSizePresetBox.SelectionChanged += PopupTextSizePresetBox_SelectionChanged;
+
+        PopupTextSizeBox = new NumberBox
+        {
+            Width = 96,
+            Minimum = 400,
+            Maximum = 3200,
+            SmallChange = 100,
+            Value = _textFontSize
+        };
+        PopupTextSizeBox.ValueChanged += PopupTextSizeBox_ValueChanged;
+
+        TextBoldToggle = new ToggleButton { Content = "B" };
+        TextBoldToggle.Click += TextBold_Click;
+        TextItalicToggle = new ToggleButton { Content = "I" };
+        TextItalicToggle.Click += TextItalic_Click;
+
+        var panel = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
+        panel.Children.Add(PopupTextSizePresetBox);
+        panel.Children.Add(PopupTextSizeBox);
+        panel.Children.Add(TextBoldToggle);
+        panel.Children.Add(TextItalicToggle);
+        TextFormatFlyout = new Flyout
+        {
+            Content = panel,
+            OverlayInputPassThroughElement = SelectionPill
+        };
+    }
+
+    private void UpdateTextFormatPopup()
+    {
+        if (_selectedTextId is null
+            || _document is null
+            || TextButton.IsChecked != true
+            || _dragging)
+        {
+            TextFormatFlyout?.Hide();
+            return;
+        }
+
+        var text = _document.Texts.FirstOrDefault(item => item.Id == _selectedTextId);
+        if (text is null || Canvas.ActualWidth <= 0 || Canvas.ActualHeight <= 0)
+        {
+            TextFormatFlyout?.Hide();
+            return;
+        }
+
+        EnsureTextFormatPopup();
+        if (TextFormatFlyout!.IsOpen)
+        {
+            return;
+        }
+
+        var (scale, offsetX, offsetY) = GetTransform((float)Canvas.ActualWidth, (float)Canvas.ActualHeight);
+        var x = offsetX + ((float)text.X * scale);
+        var y = offsetY + ((float)(text.Y + (text.FontSize * 1.2)) * scale) + 8;
+        TextFormatFlyout.ShowAt(
+            Canvas,
+            new FlyoutShowOptions
+            {
+                Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft,
+                Position = new Point(x, y)
+            });
     }
     private bool BeginLayerEdit()
     {
@@ -691,7 +831,11 @@ public sealed partial class EditPagePage : Page
             point.Y,
             _textFontSize,
             "Segoe UI",
-            _textColor));
+            _textColor)
+        {
+            IsBold = _textIsBold,
+            IsItalic = _textIsItalic
+        });
         UpdateButtons();
         UpdateInfo();
         Canvas.Invalidate();
@@ -1779,6 +1923,7 @@ public sealed partial class EditPagePage : Page
             || _strokeClipboard is not null
             ? Visibility.Visible
             : Visibility.Collapsed;
+        UpdateTextFormatPopup();
     }
 
     private void UpdateInfo()
