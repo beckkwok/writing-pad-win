@@ -175,7 +175,25 @@
                         PointerCaptureLost="Canvas_PointerCaptureLost"
                         PointerMoved="Canvas_PointerMoved"
                         PointerPressed="Canvas_PointerPressed"
-                        PointerReleased="Canvas_PointerReleased" />
+                        PointerReleased="Canvas_PointerReleased"
+                        DoubleTapped="Canvas_DoubleTapped"
+                        SizeChanged="Canvas_SizeChanged" />
+
+                    <TextBox
+                        x:Name="InlineTextBox"
+                        HorizontalAlignment="Left"
+                        VerticalAlignment="Top"
+                        MinWidth="160"
+                        MaxWidth="420"
+                        MinHeight="36"
+                        Padding="4"
+                        AcceptsReturn="True"
+                        TextWrapping="Wrap"
+                        Background="#F2FFFFFF"
+                        BorderBrush="#88000000"
+                        Visibility="Collapsed"
+                        KeyDown="InlineTextBox_KeyDown"
+                        LostFocus="InlineTextBox_LostFocus" />
 
 
                     <Border

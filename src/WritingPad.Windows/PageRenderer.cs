@@ -54,7 +54,7 @@ internal static class PageRenderer
 
         foreach (var text in texts ?? [])
         {
-            var textWidth = Math.Max(1, text.Text.Length * text.FontSize * 0.6);
+            var textWidth = TextMetrics.MeasureWidth(text);
             var textHeight = text.FontSize * 1.2;
             minX = (float)Math.Min(minX, text.X);
             minY = (float)Math.Min(minY, text.Y);
