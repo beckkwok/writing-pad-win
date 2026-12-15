@@ -9,8 +9,10 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Navigation;
 using Windows.Foundation;
+using Windows.System;
 using Windows.UI;
 using Windows.UI.Text;
 using WritingPad.Core.Editing;
@@ -46,6 +48,9 @@ public sealed partial class EditPagePage : Page
     private bool _textIsBold;
     private bool _textIsItalic;
     private bool _updatingTextFormat;
+    private bool _inlineEditActive;
+    private string? _inlineTextId;
+    private SelectionPoint _inlineTextPoint;
     private ComboBox? PopupTextSizePresetBox;
     private NumberBox? PopupTextSizeBox;
     private ToggleButton? TextBoldToggle;
@@ -123,8 +128,9 @@ public sealed partial class EditPagePage : Page
         Canvas.Invalidate();
     }
 
-    private void Back_Click(object sender, RoutedEventArgs e)
+    private async void Back_Click(object sender, RoutedEventArgs e)
     {
+        await CommitInlineTextAsync();
         if (Frame.CanGoBack)
         {
             Frame.GoBack();
@@ -453,6 +459,18 @@ public sealed partial class EditPagePage : Page
             Content = panel,
             OverlayInputPassThroughElement = SelectionPill
         };
+        var editButton = new Button { Content = "Edit" };
+        editButton.Click += (_, _) =>
+        {
+            var selected = _selectedTextId is null
+                ? null
+                : _document?.Texts.FirstOrDefault(text => text.Id == _selectedTextId);
+            if (selected is not null)
+            {
+                BeginInlineTextEdit(selected, new SelectionPoint(selected.X, selected.Y));
+            }
+        };
+        panel.Children.Add(editButton);
     }
 
     private void UpdateTextFormatPopup()
@@ -460,7 +478,8 @@ public sealed partial class EditPagePage : Page
         if (_selectedTextId is null
             || _document is null
             || TextButton.IsChecked != true
-            || _dragging)
+            || _dragging
+            || _inlineEditActive)
         {
             TextFormatFlyout?.Hide();
             return;
@@ -790,57 +809,169 @@ public sealed partial class EditPagePage : Page
         });
     }
 
-    private async Task AddTextAsync(SelectionPoint point)
+    private void BeginInlineTextEdit(EditableTextRecord? existing, SelectionPoint point)
     {
-        if (_document is null)
+        if (_document is null || _inlineEditActive)
         {
             return;
         }
 
-        var textBox = new TextBox
+        _inlineEditActive = true;
+        _inlineTextId = existing?.Id;
+        _inlineTextPoint = point;
+        _selectedTextId = existing?.Id;
+        if (existing is not null)
         {
-            PlaceholderText = "Text",
-            AcceptsReturn = true,
-            TextWrapping = TextWrapping.Wrap,
-            Height = 100
-        };
-        var panel = new StackPanel { Spacing = 8 };
-        panel.Children.Add(textBox);
-
-        var dialog = new ContentDialog
-        {
-            Title = "Add text",
-            Content = panel,
-            PrimaryButtonText = "Add",
-            CloseButtonText = "Cancel",
-            DefaultButton = ContentDialogButton.Primary,
-            XamlRoot = XamlRoot
-        };
-
-        if (await dialog.ShowAsync() != ContentDialogResult.Primary
-            || string.IsNullOrWhiteSpace(textBox.Text)
-            || !BeginLayerEdit())
-        {
-            return;
+            SyncTextFormatControls(existing);
         }
 
-        _document.Texts.Add(new EditableTextRecord(
-            Guid.NewGuid().ToString("N"),
-            textBox.Text.Trim(),
-            point.X,
-            point.Y,
-            _textFontSize,
-            "Segoe UI",
-            _textColor)
-        {
-            IsBold = _textIsBold,
-            IsItalic = _textIsItalic
-        });
+        TextFormatFlyout?.Hide();
+        var (scale, offsetX, offsetY) = GetTransform((float)Canvas.ActualWidth, (float)Canvas.ActualHeight);
+        var fontSize = existing?.FontSize ?? _textFontSize;
+        var color = existing?.Color ?? _textColor;
+        var width = existing is null
+            ? 220
+            : Math.Clamp(existing.Text.Length * fontSize * 0.6 * scale + 40, 140, 420);
+        InlineTextBox.FontSize = Math.Clamp(fontSize * scale, 12, 72);
+        InlineTextBox.Foreground = new SolidColorBrush(ParseTextColor(color));
+        InlineTextBox.Width = width;
+        InlineTextBox.Text = existing?.Text ?? string.Empty;
+        double x = offsetX + ((float)point.X * scale);
+        double y = offsetY + ((float)point.Y * scale);
+        x = Math.Clamp(x, 8, Math.Max(8, (float)Canvas.ActualWidth - width - 8));
+        y = Math.Clamp(y, 8, Math.Max(8, (float)Canvas.ActualHeight - 80));
+        InlineTextBox.Margin = new Thickness(x, y, 0, 0);
+        InlineTextBox.Visibility = Visibility.Visible;
+        InlineTextBox.Focus(FocusState.Programmatic);
+        InlineTextBox.SelectionStart = InlineTextBox.Text.Length;
         UpdateButtons();
         UpdateInfo();
         Canvas.Invalidate();
     }
 
+    private async Task CommitInlineTextAsync()
+    {
+        if (!_inlineEditActive || _document is null)
+        {
+            return;
+        }
+
+        var targetId = _inlineTextId;
+        var content = InlineTextBox.Text.Trim();
+        _inlineEditActive = false;
+        InlineTextBox.Visibility = Visibility.Collapsed;
+        if (content.Length == 0)
+        {
+            _selectedTextId = targetId;
+            UpdateButtons();
+            UpdateInfo();
+            Canvas.Invalidate();
+            return;
+        }
+
+        if (targetId is null)
+        {
+            if (!BeginLayerEdit())
+            {
+                return;
+            }
+
+            var id = Guid.NewGuid().ToString("N");
+            _document.Texts.Add(new EditableTextRecord(
+                id,
+                content,
+                _inlineTextPoint.X,
+                _inlineTextPoint.Y,
+                _textFontSize,
+                "Segoe UI",
+                _textColor)
+            {
+                IsBold = _textIsBold,
+                IsItalic = _textIsItalic
+            });
+            _selectedTextId = id;
+        }
+        else
+        {
+            var existing = _document.Texts.FirstOrDefault(text => text.Id == targetId);
+            if (existing is not null && !existing.Text.Equals(content, StringComparison.Ordinal))
+            {
+                if (!BeginLayerEdit())
+                {
+                    return;
+                }
+
+                var index = _document.Texts.FindIndex(text => text.Id == targetId);
+                _document.Texts[index] = existing with { Text = content };
+            }
+
+            _selectedTextId = targetId;
+        }
+
+        UpdateButtons();
+        UpdateInfo();
+        Canvas.Invalidate();
+        await Task.CompletedTask;
+    }
+
+    private void CancelInlineText()
+    {
+        if (!_inlineEditActive)
+        {
+            return;
+        }
+
+        _inlineEditActive = false;
+        InlineTextBox.Visibility = Visibility.Collapsed;
+        _selectedTextId = _inlineTextId;
+        UpdateButtons();
+        UpdateInfo();
+        Canvas.Invalidate();
+    }
+
+    private async void InlineTextBox_LostFocus(object sender, RoutedEventArgs e)
+    {
+        await CommitInlineTextAsync();
+    }
+
+    private async void InlineTextBox_KeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key == VirtualKey.Escape)
+        {
+            e.Handled = true;
+            CancelInlineText();
+            return;
+        }
+
+        if (e.Key == VirtualKey.Enter)
+        {
+            var shiftDown = (Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Shift)
+                & Windows.UI.Core.CoreVirtualKeyStates.Down) != 0;
+            if (!shiftDown)
+            {
+                e.Handled = true;
+                await CommitInlineTextAsync();
+            }
+        }
+    }
+
+    private void Canvas_DoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
+    {
+        if (TextButton.IsChecked != true || _document is null || _inlineEditActive)
+        {
+            return;
+        }
+
+        var (scale, offsetX, offsetY) = GetTransform((float)Canvas.ActualWidth, (float)Canvas.ActualHeight);
+        var position = e.GetPosition(Canvas);
+        var point = ScreenToNote(position, scale, offsetX, offsetY);
+        var hit = FindTextAt(new SelectionPoint(point.X, point.Y));
+        if (hit is not null)
+        {
+            e.Handled = true;
+            BeginInlineTextEdit(hit, new SelectionPoint(hit.X, hit.Y));
+        }
+    }
     private void DeleteSelectedText()
     {
         if (_document is null || _selectedTextId is null || !BeginLayerEdit())
@@ -923,6 +1054,7 @@ public sealed partial class EditPagePage : Page
 
     private async void SaveInPlace_Click(object sender, RoutedEventArgs e)
     {
+        await CommitInlineTextAsync();
         if (_page is null || _document is null)
         {
             InfoText.Text = "Nothing to save.";
@@ -945,6 +1077,7 @@ public sealed partial class EditPagePage : Page
 
     private async void SaveAsNewPage_Click(object sender, RoutedEventArgs e)
     {
+        await CommitInlineTextAsync();
         if (_page is null
             || _document is null
             || (_strokes.Count == 0 && _document.Texts.Count == 0))
@@ -1171,6 +1304,11 @@ public sealed partial class EditPagePage : Page
 
     private void Canvas_PointerPressed(object sender, PointerRoutedEventArgs e)
     {
+        if (_inlineEditActive)
+        {
+            return;
+        }
+
         _dragStart = e.GetCurrentPoint(Canvas).Position;
         _dragCurrent = _dragStart;
         _erasing = EraserButton.IsChecked == true;
@@ -1200,7 +1338,7 @@ public sealed partial class EditPagePage : Page
             }
 
             _selectedTextId = null;
-            _ = AddTextAsync(selection);
+            BeginInlineTextEdit(null, selection);
             e.Handled = true;
             return;
         }
