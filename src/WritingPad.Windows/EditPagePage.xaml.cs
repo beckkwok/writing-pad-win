@@ -800,7 +800,7 @@ public sealed partial class EditPagePage : Page
 
         return _document.Texts.LastOrDefault(text =>
         {
-            var width = Math.Max(1, text.Text.Length * text.FontSize * 0.6);
+            var width = Math.Max(1, TextMetrics.MeasureWidth(text));
             var height = text.FontSize * 1.2;
             return point.X >= text.X
                 && point.X <= text.X + width
@@ -837,7 +837,7 @@ public sealed partial class EditPagePage : Page
         var color = existing?.Color ?? _textColor;
         var width = existing is null
             ? 220
-            : Math.Clamp(existing.Text.Length * fontSize * 0.6 * scale + 40, 140, 420);
+            : Math.Clamp(TextMetrics.MeasureWidth(existing) * scale + 20, 140, 420);
         InlineTextBox.FontSize = Math.Clamp(fontSize * scale, 12, 72);
         InlineTextBox.Foreground = new SolidColorBrush(ParseTextColor(color));
         InlineTextBox.Width = width;
@@ -887,7 +887,9 @@ public sealed partial class EditPagePage : Page
                 _inlineTextPoint.X,
                 _inlineTextPoint.Y,
                 content,
-                _textFontSize);
+                _textFontSize,
+                _textIsBold,
+                _textIsItalic);
             _document.Texts.Add(new EditableTextRecord(
                 id,
                 content,
@@ -913,7 +915,13 @@ public sealed partial class EditPagePage : Page
                 }
 
                 var index = _document.Texts.FindIndex(text => text.Id == targetId);
-                var (x, y) = ClampTextToPage(existing.X, existing.Y, content, existing.FontSize);
+                var (x, y) = ClampTextToPage(
+                    existing.X,
+                    existing.Y,
+                    content,
+                    existing.FontSize,
+                    existing.IsBold,
+                    existing.IsItalic);
                 _document.Texts[index] = existing with { Text = content, X = x, Y = y };
             }
 
@@ -988,9 +996,16 @@ public sealed partial class EditPagePage : Page
         double x,
         double y,
         string content,
-        double fontSize)
+        double fontSize,
+        bool isBold,
+        bool isItalic)
     {
-        var width = Math.Max(1, content.Length * fontSize * 0.6);
+        var width = Math.Max(1, TextMetrics.MeasureWidth(
+            content,
+            "Segoe UI",
+            fontSize,
+            isBold,
+            isItalic));
         var height = fontSize * 1.2;
         return (
             Math.Clamp(x, 0, Math.Max(0, NoteWidth - width)),
@@ -1173,7 +1188,7 @@ public sealed partial class EditPagePage : Page
             var selectedText = _document.Texts.FirstOrDefault(text => text.Id == _selectedTextId);
             if (selectedText is not null)
             {
-                var textWidth = Math.Max(1, selectedText.Text.Length * selectedText.FontSize * 0.6);
+                var textWidth = Math.Max(1, TextMetrics.MeasureWidth(selectedText));
                 var textHeight = selectedText.FontSize * 1.2;
                 session.DrawRectangle(
                     offsetX + ((float)selectedText.X * scale),
@@ -1496,7 +1511,9 @@ public sealed partial class EditPagePage : Page
                         notePoint.X + _textDragOffsetX,
                         notePoint.Y + _textDragOffsetY,
                         text.Text,
-                        text.FontSize);
+                        text.FontSize,
+                        text.IsBold,
+                        text.IsItalic);
                     var index = _document.Texts.FindIndex(item => item.Id == text.Id);
                     _document.Texts[index] = text with { X = x, Y = y };
                 }

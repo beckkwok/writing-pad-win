@@ -16,6 +16,7 @@ Related: issues #104, #103
 - New text inherits current size/color/bold/italic settings.
 - New text placement is rejected outside the page note bounds.
 - Dragging and editing clamp text boxes so they stay within the page bounds.
+- Selection bounds, hit testing, page-fit bounds, and drag clamping use measured `CanvasTextLayout` width instead of a per-character estimate.
 - Existing text preserves its format while editing content.
 - Undo/redo, save/reopen, and duplicate-page behavior use the normal editable document.
 
