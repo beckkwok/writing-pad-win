@@ -8,11 +8,11 @@ Related: issues #54, #81, #88, #89, #90
 
 - Header:
   - back, undo, redo on the left
-  - accented Save, Layers toggle, and `...` overflow on the right
+  - icon + label Save, icon + label Layers, and `...` overflow on the right
   - Save as new page and Clear history moved into overflow
-- Floating canvas tool pill:
-  - Pen, Text, Lasso, Eraser
-  - Text formatting row with S/M/L/XL presets, custom NumberBox size, and colors
+- Centered header tool group:
+  - compact icon-only Pen, Text, Lasso, Eraser toggles
+  - text formatting row with S/M/L/XL presets, custom NumberBox size, and colors, shown only for Text
   - selected text formatting updates in place
 - Selection actions moved to a floating bottom pill:
   - Cut, Copy, Paste, Delete
