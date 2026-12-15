@@ -46,6 +46,7 @@ public sealed partial class LibraryPage : Page
         ConnectionStatusService.Current.Changed += OnConnectionStatusChanged;
         BatteryStatusService.Current.Changed += OnBatteryChanged;
         UpdateStatusBar();
+        UpdateRepositoryWarning();
         await LoadAsync();
     }
 
@@ -65,6 +66,14 @@ public sealed partial class LibraryPage : Page
         DispatcherQueue.TryEnqueue(UpdateStatusBar);
     }
 
+    private void UpdateRepositoryWarning()
+    {
+        var warning = RepositoryPaths.StartupWarning;
+        RepositoryWarningText.Text = warning ?? string.Empty;
+        RepositoryWarningText.Visibility = string.IsNullOrWhiteSpace(warning)
+            ? Visibility.Collapsed
+            : Visibility.Visible;
+    }
     private void UpdateStatusBar()
     {
         var status = ConnectionStatusService.Current.Status;

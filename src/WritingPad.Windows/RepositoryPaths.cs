@@ -1,4 +1,5 @@
 ﻿using System.Text.Json;
+using WritingPad.Core.Storage;
 
 namespace WritingPad_Windows;
 
@@ -24,36 +25,29 @@ internal static class RepositoryPaths
 
     public static string SettingsPath => Path.Combine(LocalDataDirectory, "settings.json");
 
-    public static string RepositoryRoot { get; private set; } = DefaultRepositoryRoot;
+    private static RepositoryLayout _layout = RepositoryLayout.Create(LocalDataDirectory);
+
+    public static string RepositoryRoot => _layout.RepositoryRoot;
 
     public static string? StartupWarning { get; private set; }
 
-    public static string RawImportsDirectory => Path.Combine(RepositoryRoot, "raw-imports");
-
-    public static string LiveSegmentsDirectory => Path.Combine(RepositoryRoot, "live-segments");
-
-    public static string PagesPath => Path.Combine(RepositoryRoot, "pages.json");
-
-    public static string NotebooksPath => Path.Combine(RepositoryRoot, "notebooks.json");
-
-    public static string EditablePagesDirectory => Path.Combine(RepositoryRoot, "editable-pages");
-
-    public static string EditHistoryDirectory => Path.Combine(LocalDataDirectory, "edit-history");
-
-    public static string ExportsDirectory => Path.Combine(LocalDataDirectory, "exports");
-
-    public static string ThumbnailsDirectory => Path.Combine(LocalDataDirectory, "cache", "page-thumbs");
-
-    public static string LiveRecoveryDirectory => Path.Combine(LocalDataDirectory, "live");
-
-    public static string LogsDirectory => Path.Combine(LocalDataDirectory, "logs");
+    public static string RawImportsDirectory => _layout.RawImportsDirectory;
+    public static string LiveSegmentsDirectory => _layout.LiveSegmentsDirectory;
+    public static string PagesPath => _layout.PagesPath;
+    public static string NotebooksPath => _layout.NotebooksPath;
+    public static string EditablePagesDirectory => _layout.EditablePagesDirectory;
+    public static string EditHistoryDirectory => _layout.EditHistoryDirectory;
+    public static string ExportsDirectory => _layout.ExportsDirectory;
+    public static string ThumbnailsDirectory => _layout.ThumbnailsDirectory;
+    public static string LiveRecoveryDirectory => _layout.LiveRecoveryDirectory;
+    public static string LogsDirectory => _layout.LogsDirectory;
 
     public static void Initialize()
     {
         StartupWarning = null;
         if (!File.Exists(SettingsPath))
         {
-            RepositoryRoot = DefaultRepositoryRoot;
+            _layout = RepositoryLayout.Create(LocalDataDirectory);
             return;
         }
 
@@ -62,35 +56,43 @@ internal static class RepositoryPaths
             var settings = JsonSerializer.Deserialize<RepositorySettingsDocument>(
                 File.ReadAllText(SettingsPath),
                 JsonOptions);
+            if (settings is not null && settings.SchemaVersion > 1)
+            {
+                StartupWarning = $"Repository settings schema {settings.SchemaVersion} is newer than supported version 1. Using the default local repository.";
+                _layout = RepositoryLayout.Create(LocalDataDirectory);
+                return;
+            }
+
             var configured = settings?.RepositoryRoot;
             if (string.IsNullOrWhiteSpace(configured))
             {
-                RepositoryRoot = DefaultRepositoryRoot;
+                _layout = RepositoryLayout.Create(LocalDataDirectory);
                 return;
             }
 
             configured = Path.GetFullPath(configured);
             if (Directory.Exists(configured))
             {
-                RepositoryRoot = configured;
+                _layout = RepositoryLayout.Create(LocalDataDirectory, configured);
                 return;
             }
 
-            RepositoryRoot = DefaultRepositoryRoot;
+            _layout = RepositoryLayout.Create(LocalDataDirectory);
             StartupWarning =
                 $"Configured repository folder was not found: {configured}. " +
                 "Using the default local repository. Choose the folder again in Configuration.";
         }
         catch (Exception exception)
         {
-            RepositoryRoot = DefaultRepositoryRoot;
+            _layout = RepositoryLayout.Create(LocalDataDirectory);
             StartupWarning = $"Could not read repository configuration: {exception.Message}";
         }
     }
 
     public static void SetRoot(string path)
     {
-        RepositoryRoot = Path.GetFullPath(path);
+        _layout = RepositoryLayout.Create(LocalDataDirectory, path);
+        StartupWarning = null;
     }
 
     public static async Task SaveRootAsync(string path)

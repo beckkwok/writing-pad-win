@@ -16,7 +16,7 @@ Related: issues #111, #110
 - Switching to an empty folder can copy existing repository data (non-destructive; old copy remains).
 - Selecting an existing repository folder uses it without overwriting it.
 - Folder validation checks writability with a temporary probe file.
-- Missing configured folder at startup falls back to the local repository and surfaces a configuration warning.
+- Missing configured folder at startup falls back to the local repository and shows a warning banner in Library plus the Configuration page.
 
 ## V1 limitations
 
@@ -26,7 +26,8 @@ Related: issues #111, #110
 
 ## Verification
 
-- 179 Core tests pass.
+- 182 Core tests pass (including RepositoryLayout custom-root and round-trip tests).
 - WinUI x64 build succeeds.
 - Runtime check: Settings opens Configuration; default repository path is shown.
 - Runtime check: a configured custom repository path is loaded and displayed on restart.
+- Runtime check: a missing configured folder displays the startup warning banner.

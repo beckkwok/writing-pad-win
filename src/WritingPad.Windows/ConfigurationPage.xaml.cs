@@ -34,12 +34,17 @@ public sealed partial class ConfigurationPage : Page
         {
             Frame.GoBack();
         }
+        else
+        {
+            Frame.Navigate(typeof(LibraryPage));
+        }
     }
 
     private async void ChooseFolder_Click(object sender, RoutedEventArgs e)
     {
         if (App.MainWindowInstance is null)
         {
+            StatusText.Text = "Could not open the folder picker: no active window.";
             return;
         }
 
@@ -130,7 +135,7 @@ public sealed partial class ConfigurationPage : Page
         {
             if (copyCurrent)
             {
-                await CopyRepositoryAsync(oldRoot, newRoot);
+                await Task.Run(() => CopyRepository(oldRoot, newRoot));
             }
 
             await RepositoryPaths.SaveRootAsync(newRoot);
@@ -168,10 +173,12 @@ public sealed partial class ConfigurationPage : Page
         return Directory.Exists(path)
             && (File.Exists(Path.Combine(path, "pages.json"))
                 || File.Exists(Path.Combine(path, "notebooks.json"))
-                || Directory.Exists(Path.Combine(path, "editable-pages")));
+                || Directory.Exists(Path.Combine(path, "editable-pages"))
+                || Directory.Exists(Path.Combine(path, "raw-imports"))
+                || Directory.Exists(Path.Combine(path, "live-segments")));
     }
 
-    private static async Task CopyRepositoryAsync(string sourceRoot, string destinationRoot)
+    private static void CopyRepository(string sourceRoot, string destinationRoot)
     {
         Directory.CreateDirectory(destinationRoot);
         foreach (var fileName in new[] { "pages.json", "notebooks.json" })
@@ -207,6 +214,5 @@ public sealed partial class ConfigurationPage : Page
             }
         }
 
-        await Task.CompletedTask;
     }
 }

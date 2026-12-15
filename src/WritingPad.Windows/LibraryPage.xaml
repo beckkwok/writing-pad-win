@@ -64,6 +64,7 @@
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
 
                 <Grid>
@@ -216,6 +217,12 @@
                     x:Name="InfoText"
                     Grid.Row="3"
                     Text="Loading pages..." />
+                <TextBlock
+                    x:Name="RepositoryWarningText"
+                    Grid.Row="4"
+                    Foreground="#B00020"
+                    TextWrapping="Wrap"
+                    Visibility="Collapsed" />
             </Grid>
 
             <Grid Grid.Row="1" Margin="16">
