@@ -66,6 +66,46 @@ public sealed class EditablePageDocumentTests
     }
 
     [Fact]
+    public async Task CopyForPageAsync_CopiesEditableContentWithNewPageId()
+    {
+        var sourcePath = Path.Combine(Path.GetTempPath(), $"writingpad-source-{Guid.NewGuid():N}.json");
+        var destinationPath = Path.Combine(Path.GetTempPath(), $"writingpad-copy-{Guid.NewGuid():N}.json");
+        var source = EditablePageFactory.FromPages("page-source", [Page(1)]) with
+        {
+            Texts =
+            [
+                new EditableTextRecord("text-1", "hello", 10, 20, 1200, "Segoe UI", "#FF000000")
+            ]
+        };
+        await EditablePageStore.SaveAsync(sourcePath, source);
+
+        var copied = await EditablePageStore.CopyForPageAsync(sourcePath, destinationPath, "page-copy");
+        var loaded = await EditablePageStore.LoadAsync(destinationPath);
+        var original = await EditablePageStore.LoadAsync(sourcePath);
+
+        Assert.True(copied);
+        Assert.NotNull(loaded);
+        Assert.Equal("page-copy", loaded.PageId);
+        Assert.Equal("hello", Assert.Single(loaded.Texts).Text);
+        Assert.Single(loaded.Layers);
+        Assert.Equal("page-source", original!.PageId);
+        Assert.Equal("hello", Assert.Single(original.Texts).Text);
+        File.Delete(sourcePath);
+        File.Delete(destinationPath);
+    }
+
+    [Fact]
+    public async Task CopyForPageAsync_MissingSourceReturnsFalse()
+    {
+        var sourcePath = Path.Combine(Path.GetTempPath(), $"writingpad-missing-source-{Guid.NewGuid():N}.json");
+        var destinationPath = Path.Combine(Path.GetTempPath(), $"writingpad-copy-{Guid.NewGuid():N}.json");
+
+        var copied = await EditablePageStore.CopyForPageAsync(sourcePath, destinationPath, "page-copy");
+
+        Assert.False(copied);
+        Assert.False(File.Exists(destinationPath));
+    }
+    [Fact]
     public async Task Store_MissingFileReturnsNull()
     {
         var path = Path.Combine(Path.GetTempPath(), $"writingpad-missing-{Guid.NewGuid():N}.json");

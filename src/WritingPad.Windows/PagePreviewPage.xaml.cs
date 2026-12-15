@@ -309,6 +309,10 @@ public sealed partial class PagePreviewPage : Page
         }
 
         var copy = store.DuplicatePage(page, DateTimeOffset.UtcNow);
+        await EditablePageStore.CopyForPageAsync(
+            Path.Combine(PageCatalog.EditablePagesDirectory, $"{page.Id}.json"),
+            Path.Combine(PageCatalog.EditablePagesDirectory, $"{copy.Id}.json"),
+            copy.Id);
         await store.SaveAsync(PageCatalog.PagesPath);
         Frame.Navigate(typeof(PagePreviewPage), copy.Id);
     }
