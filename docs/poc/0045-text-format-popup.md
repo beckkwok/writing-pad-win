@@ -16,6 +16,7 @@ Related: issues #106, #103
 - Formatting applies immediately to the selected text with undo snapshots.
 - Popup is a Flyout anchored near the text and reopens after pointer release/dragging.
 - Popup hides when selection/tool changes.
+- Selection pill input passes through the flyout overlay so Delete/Cut/Copy remain usable while the format popup is open.
 - New text inherits the current text formatting fields.
 - Header size/color controls and popup size controls stay synchronized.
 

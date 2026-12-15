@@ -448,7 +448,11 @@ public sealed partial class EditPagePage : Page
         panel.Children.Add(PopupTextSizeBox);
         panel.Children.Add(TextBoldToggle);
         panel.Children.Add(TextItalicToggle);
-        TextFormatFlyout = new Flyout { Content = panel };
+        TextFormatFlyout = new Flyout
+        {
+            Content = panel,
+            OverlayInputPassThroughElement = SelectionPill
+        };
     }
 
     private void UpdateTextFormatPopup()
