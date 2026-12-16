@@ -40,9 +40,7 @@ public sealed partial class LiveModePage : Page
         initialDelay: TimeSpan.FromSeconds(1),
         maxDelay: TimeSpan.FromSeconds(15));
     private readonly string _lastSessionPath = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "WritingPad",
-        "live",
+        RepositoryPaths.LiveRecoveryDirectory,
         "last-session.json");
     private LiveModeSession? _session;
     private CancellationTokenSource? _reconnectCancellation;
@@ -362,10 +360,7 @@ public sealed partial class LiveModePage : Page
     {
         try
         {
-            var logDirectory = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "WritingPad",
-                "logs");
+            var logDirectory = RepositoryPaths.LogsDirectory;
             Directory.CreateDirectory(logDirectory);
             await File.AppendAllTextAsync(
                 Path.Combine(logDirectory, "live.log"),
@@ -574,19 +569,13 @@ public sealed partial class LiveModePage : Page
         }
 
         var id = GetSessionId(_points);
-        var segmentsDirectory = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "WritingPad",
-            "live-segments");
+        var segmentsDirectory = PageCatalog.LiveSegmentsDirectory;
         Directory.CreateDirectory(segmentsDirectory);
         var segmentPath = Path.Combine(segmentsDirectory, $"{id}.json");
         var segment = new LiveSegmentFile(id, DateTimeOffset.UtcNow, _points.ToList());
         await LiveSegmentSerializer.SaveAsync(segmentPath, segment);
 
-        var pagesPath = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "WritingPad",
-            "pages.json");
+        var pagesPath = PageCatalog.PagesPath;
         var store = await PageStore.LoadAsync(pagesPath);
         var page = store.FindPageForSegment(id) ?? store.CreatePage(id, DateTimeOffset.UtcNow);
         await store.SaveAsync(pagesPath);
@@ -655,10 +644,7 @@ public sealed partial class LiveModePage : Page
     private async Task<bool> PageExistsForPointsAsync(IReadOnlyList<RecordedPoint> points)
     {
         var id = GetSessionId(points);
-        var pagesPath = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "WritingPad",
-            "pages.json");
+        var pagesPath = PageCatalog.PagesPath;
         var store = await PageStore.LoadAsync(pagesPath);
         return store.FindPageForSegment(id) is not null;
     }
@@ -739,10 +725,7 @@ public sealed partial class LiveModePage : Page
 
     private static string GetExportDirectory()
     {
-        var directory = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "WritingPad",
-            "exports");
+        var directory = RepositoryPaths.ExportsDirectory;
         Directory.CreateDirectory(directory);
         return directory;
     }

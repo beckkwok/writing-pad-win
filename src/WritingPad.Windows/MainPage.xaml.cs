@@ -21,20 +21,11 @@ public sealed partial class MainPage : Page
     private static readonly Color InkColor = Color.FromArgb(255, 24, 72, 140);
     private static readonly Color BorderColor = Color.FromArgb(255, 210, 210, 210);
 
-    private readonly string _importsDirectory = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "WritingPad",
-        "raw-imports");
+    private readonly string _importsDirectory = PageCatalog.RawImportsDirectory;
 
-    private readonly string _liveSegmentsDirectory = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "WritingPad",
-        "live-segments");
+    private readonly string _liveSegmentsDirectory = PageCatalog.LiveSegmentsDirectory;
 
-    private readonly string _pagesPath = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "WritingPad",
-        "pages.json");
+    private readonly string _pagesPath = PageCatalog.PagesPath;
 
     private readonly List<LoadedSegment> _segments = [];
     private PageStore _pageStore = new();
@@ -404,10 +395,7 @@ public sealed partial class MainPage : Page
             return;
         }
 
-        var directory = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "WritingPad",
-            "exports");
+        var directory = RepositoryPaths.ExportsDirectory;
         Directory.CreateDirectory(directory);
 
         var path = Path.Combine(directory, fileName);
@@ -530,5 +518,3 @@ public sealed partial class MainPage : Page
 }
 
 public sealed record SyncReviewRequest(IReadOnlyList<string> SegmentIds);
-
-

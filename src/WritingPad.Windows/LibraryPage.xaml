@@ -11,7 +11,7 @@
     <NavigationView
         x:Name="LibraryNav"
         IsBackButtonVisible="Collapsed"
-        IsSettingsVisible="False"
+        IsSettingsVisible="True"
         OpenPaneLength="250"
         PaneDisplayMode="Left"
         SelectionChanged="LibraryNav_SelectionChanged">
@@ -60,6 +60,7 @@
                 Padding="16"
                 RowSpacing="8">
                 <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
@@ -216,6 +217,12 @@
                     x:Name="InfoText"
                     Grid.Row="3"
                     Text="Loading pages..." />
+                <TextBlock
+                    x:Name="RepositoryWarningText"
+                    Grid.Row="4"
+                    Foreground="#B00020"
+                    TextWrapping="Wrap"
+                    Visibility="Collapsed" />
             </Grid>
 
             <Grid Grid.Row="1" Margin="16">
