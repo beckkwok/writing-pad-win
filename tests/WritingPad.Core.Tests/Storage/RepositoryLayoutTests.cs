@@ -19,6 +19,7 @@ public sealed class RepositoryLayoutTests
         Assert.Equal(Path.Combine(layout.RepositoryRoot, "pages.json"), layout.PagesPath);
         Assert.Equal(Path.Combine(layout.RepositoryRoot, "notebooks.json"), layout.NotebooksPath);
         Assert.Equal(Path.Combine(layout.RepositoryRoot, "editable-pages"), layout.EditablePagesDirectory);
+        Assert.Equal(Path.Combine(layout.RepositoryRoot, "recognition"), layout.RecognitionDirectory);
         Assert.Equal(Path.Combine(layout.RepositoryRoot, "raw-imports"), layout.RawImportsDirectory);
         Assert.Equal(Path.Combine(layout.RepositoryRoot, "live-segments"), layout.LiveSegmentsDirectory);
         Assert.Equal(Path.Combine(layout.LocalDataDirectory, "settings.json"), layout.SettingsPath);

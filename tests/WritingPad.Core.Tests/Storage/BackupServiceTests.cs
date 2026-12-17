@@ -20,6 +20,7 @@ public sealed class BackupServiceTests
             WriteFile(source, "notebooks.json", "{\"Notebooks\":[]}");
             WriteFile(source, "raw-imports/a.bin", "binary-a");
             WriteFile(source, "live-segments/a.json", "{\"Points\":[]}");
+            WriteFile(source, "recognition/page-1.json", "{\"PageId\":\"page-1\"}");
             WriteFile(source, "live/last-session.json", "[]");
             WriteFile(source, "cache/page-thumbs/ignore.png", "ignore");
             WriteFile(source, "exports/ignore.png", "ignore");
@@ -28,8 +29,8 @@ public sealed class BackupServiceTests
             var result = await BackupService.CreateAsync(source, backup, "test");
             var manifest = await BackupService.ReadManifestAsync(backup);
 
-            Assert.Equal(5, result.FileCount);
-            Assert.Equal(5, manifest.Files.Count);
+            Assert.Equal(6, result.FileCount);
+            Assert.Equal(6, manifest.Files.Count);
             Assert.DoesNotContain(manifest.Files, file => file.Path.Contains("cache/", StringComparison.Ordinal));
             Assert.DoesNotContain(manifest.Files, file => file.Path.Contains("exports/", StringComparison.Ordinal));
             Assert.DoesNotContain(manifest.Files, file => file.Path == "appid.hex");
@@ -39,6 +40,7 @@ public sealed class BackupServiceTests
             Assert.Equal("{\"Pages\":[]}", await File.ReadAllTextAsync(Path.Combine(staging, "pages.json")));
             Assert.Equal("{\"Notebooks\":[]}", await File.ReadAllTextAsync(Path.Combine(staging, "notebooks.json")));
             Assert.Equal("binary-a", await File.ReadAllTextAsync(Path.Combine(staging, "raw-imports", "a.bin")));
+            Assert.Equal("{\"PageId\":\"page-1\"}", await File.ReadAllTextAsync(Path.Combine(staging, "recognition", "page-1.json")));
             Assert.True(File.Exists(Path.Combine(staging, "live", "last-session.json")));
         }
         finally
