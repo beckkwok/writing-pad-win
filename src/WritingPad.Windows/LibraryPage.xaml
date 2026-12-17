@@ -229,7 +229,10 @@
                 <GridView
                     x:Name="PagesGrid"
                     ItemsSource="{x:Bind PageItems}"
-                    SelectionMode="None">
+                    SelectionMode="None"
+                    IsItemClickEnabled="True"
+                    ItemClick="PagesGrid_ItemClick"
+                    GotFocus="PagesGrid_GotFocus">
                     <GridView.ItemTemplate>
                         <DataTemplate>
                             <Border
@@ -242,22 +245,35 @@
                                 PointerExited="PageCard_PointerExited"
                                 ToolTipService.ToolTip="{Binding TechnicalDetail}">
                                 <Grid>
-                                    <StackPanel
+                                    <Button
+                                        x:Name="CardButton"
                                         Background="Transparent"
-                                        Spacing="8"
-                                        Tapped="PageCard_Tapped">
-                                        <Image
-                                            Width="236"
-                                            Height="180"
-                                            Source="{Binding Thumbnail}"
-                                            Stretch="Uniform" />
-                                        <TextBlock
-                                            FontWeight="SemiBold"
-                                            Text="{Binding Title}" />
-                                        <TextBlock
-                                            Foreground="#666666"
-                                            Text="{Binding Detail}" />
-                                    </StackPanel>
+                                        BorderThickness="0"
+                                        Padding="0"
+                                        MinWidth="0"
+                                        MinHeight="0"
+                                        HorizontalAlignment="Stretch"
+                                        VerticalAlignment="Stretch"
+                                        HorizontalContentAlignment="Stretch"
+                                        VerticalContentAlignment="Top"
+                                        Click="PageCard_Click"
+                                        GotFocus="PageCard_GotFocus"
+                                        UseSystemFocusVisuals="True"
+                                        AutomationProperties.Name="{Binding Title}">
+                                        <StackPanel Spacing="8">
+                                            <Image
+                                                Width="236"
+                                                Height="180"
+                                                Source="{Binding Thumbnail}"
+                                                Stretch="Uniform" />
+                                            <TextBlock
+                                                FontWeight="SemiBold"
+                                                Text="{Binding Title}" />
+                                            <TextBlock
+                                                Foreground="#666666"
+                                                Text="{Binding Detail}" />
+                                        </StackPanel>
+                                    </Button>
                                     <CheckBox
                                         x:Name="SelectCheckBox"
                                         HorizontalAlignment="Left"
@@ -265,14 +281,16 @@
                                         Checked="PageCard_SelectionChanged"
                                         IsChecked="{Binding IsSelected, Mode=TwoWay}"
                                         Unchecked="PageCard_SelectionChanged"
-                                        Visibility="{Binding CheckboxVisibility}" />
+                                        Visibility="{Binding CheckboxVisibility}"
+                                        AutomationProperties.Name="Select page" />
                                     <Button
                                         x:Name="CardMenuButton"
                                         Content="…"
                                         HorizontalAlignment="Right"
                                         VerticalAlignment="Top"
                                         Click="PageCardMenu_Click"
-                                        Visibility="{Binding CheckboxVisibility}" />
+                                        Visibility="{Binding CheckboxVisibility}"
+                                        AutomationProperties.Name="Page actions" />
                                 </Grid>
                             </Border>
                         </DataTemplate>
