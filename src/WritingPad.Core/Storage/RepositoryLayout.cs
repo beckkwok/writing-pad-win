@@ -24,6 +24,8 @@ public sealed class RepositoryLayout
 
     public string EditablePagesDirectory => Path.Combine(RepositoryRoot, "editable-pages");
 
+    public string RecognitionDirectory => Path.Combine(RepositoryRoot, "recognition");
+
     public string EditHistoryDirectory => Path.Combine(LocalDataDirectory, "edit-history");
 
     public string ExportsDirectory => Path.Combine(LocalDataDirectory, "exports");

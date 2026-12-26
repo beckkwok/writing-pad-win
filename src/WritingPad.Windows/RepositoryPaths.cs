@@ -36,6 +36,10 @@ internal static class RepositoryPaths
     public static string PagesPath => _layout.PagesPath;
     public static string NotebooksPath => _layout.NotebooksPath;
     public static string EditablePagesDirectory => _layout.EditablePagesDirectory;
+
+    public static string RecognitionDirectory => _layout.RecognitionDirectory;
+
+
     public static string EditHistoryDirectory => _layout.EditHistoryDirectory;
     public static string ExportsDirectory => _layout.ExportsDirectory;
     public static string ThumbnailsDirectory => _layout.ThumbnailsDirectory;

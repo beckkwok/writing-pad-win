@@ -169,6 +169,7 @@ public static class BackupService
         AddFile("notebooks.json");
         AddDirectory("raw-imports", "*.bin");
         AddDirectory("live-segments", "*.json");
+        AddDirectory("recognition", "*.json");
         AddFile(Path.Combine("live", "last-session.json"));
 
         return files;
