@@ -9,7 +9,6 @@ using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Microsoft.UI.Xaml.Navigation;
-using Windows.System;
 using Windows.UI;
 using WritingPad.Core.Connectivity;
 using WritingPad.Core.Editing;
@@ -460,12 +459,28 @@ public sealed partial class LibraryPage : Page
         Frame.Navigate(typeof(LiveModePage));
     }
 
-    private void PageCard_Tapped(object sender, TappedRoutedEventArgs e)
+    private void PageCard_Click(object sender, RoutedEventArgs e)
     {
         if (sender is FrameworkElement element
             && element.DataContext is PageCardItem item)
         {
-            e.Handled = true;
+            OpenPage(item);
+        }
+    }
+
+    private void PagesGrid_GotFocus(object sender, RoutedEventArgs e)
+    {
+        if (e.OriginalSource is FrameworkElement element
+            && element.DataContext is PageCardItem item)
+        {
+            ShowCardActions(item);
+        }
+    }
+
+    private void PagesGrid_ItemClick(object sender, ItemClickEventArgs e)
+    {
+        if (e.ClickedItem is PageCardItem item)
+        {
             OpenPage(item);
         }
     }
@@ -475,24 +490,21 @@ public sealed partial class LibraryPage : Page
         if (sender is FrameworkElement element
             && element.DataContext is PageCardItem item)
         {
-            item.CheckboxVisibility = Visibility.Visible;
+            ShowCardActions(item);
         }
     }
 
-    private void PageCard_KeyDown(object sender, KeyRoutedEventArgs e)
+    private void ShowCardActions(PageCardItem item)
     {
-        if (e.OriginalSource is CheckBox or Button)
+        foreach (var card in PageItems)
         {
-            return;
+            if (card != item && !card.IsSelected)
+            {
+                card.CheckboxVisibility = Visibility.Collapsed;
+            }
         }
 
-        if (e.Key is VirtualKey.Enter or VirtualKey.Space
-            && sender is FrameworkElement element
-            && element.DataContext is PageCardItem item)
-        {
-            e.Handled = true;
-            OpenPage(item);
-        }
+        item.CheckboxVisibility = Visibility.Visible;
     }
 
     private void PageCard_PointerEntered(object sender, PointerRoutedEventArgs e)
